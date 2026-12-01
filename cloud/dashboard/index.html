@@ -162,6 +162,15 @@
         <div style="font-size:1.3rem;font-weight:800;color:#c084fc;" id="kpiWindMwh">—</div>
         <div style="font-size:.65rem;color:#64748b;">Wind mWh</div>
       </div>
+      <button id="resetBtn" onclick="resetEnergy()"
+        style="margin-top:12px;width:100%;padding:5px 0;
+               background:#1c0a00;color:#fb923c;
+               border:1px solid #c2410c;border-radius:.4rem;
+               font-size:.65rem;font-weight:700;cursor:pointer;
+               letter-spacing:.05em;transition:background .2s;">
+        ↺ Reset to 0
+      </button>
+      <div id="resetMsg" style="font-size:.6rem;color:#64748b;margin-top:4px;min-height:14px;"></div>
     </div>
 
     <!-- Load & shares -->
@@ -202,8 +211,9 @@
 
 <script>
 // ── Firebase config ──────────────────────────────────────────
-const FB   = 'https://sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app';
-const LIVE = `${FB}/sehin/node01/live.json`;
+const FB        = 'https://sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app';
+const LIVE      = `${FB}/sehin/node01/live.json`;
+const RESET_URL = `${FB}/sehin/node01/reset_energy.json`;
 
 // ── Scale constants ──────────────────────────────────────────
 const SOLAR_MAX = 1000, WIND_MAX = 300;
@@ -311,6 +321,28 @@ function render(d) {
   const r = $('rawJson'); if(r) r.textContent = JSON.stringify(d, null, 2);
 
   pushChart(d);
+}
+
+// ── Reset energy accumulators (writes flag; firmware clears it) ──
+async function resetEnergy() {
+  const btn = $('resetBtn');
+  const msg = $('resetMsg');
+  if (btn) { btn.disabled = true; btn.textContent = '…sending'; }
+  try {
+    const r = await fetch(RESET_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'true'
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (msg) { msg.textContent = '✓ Reset sent — clears on next cycle'; msg.style.color = '#4ade80'; }
+    setTimeout(() => { if(msg) { msg.textContent = ''; } }, 4000);
+  } catch(err) {
+    if (msg) { msg.textContent = '✗ Failed — check Firebase rules'; msg.style.color = '#f87171'; }
+    console.warn('[SEHIN] reset error:', err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '↺ Reset to 0'; }
+  }
 }
 
 // ── Stale watchdog ───────────────────────────────────────────
