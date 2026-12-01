@@ -1,0 +1,9 @@
+{
+  "schema": "sehin/alert",
+  "title":  "SEHIN Alert Packet v1",
+  "fields": {
+    "alert":   "string — RAIN|OVER_TEMP|SENSOR_FAULT|BROWNOUT|COLD_CHARGE|WIFI_DEGRADED|LOW_SOC",
+    "node_id": "string",
+    "ts":      "integer — node uptime seconds"
+  }
+}

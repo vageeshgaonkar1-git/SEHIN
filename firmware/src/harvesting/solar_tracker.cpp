@@ -1,0 +1,160 @@
+// ============================================================
+//  SEHIN — solar_tracker.cpp
+// ============================================================
+
+#include "solar_tracker.h"
+#include <Arduino.h>
+#include <ESP32Servo.h>
+#include "../../include/pins.h"
+#include "../../include/config.h"
+
+static Servo g_servo_az;
+static Servo g_servo_el;
+
+// ── LDR read (8-sample average, corrected for offset) ────────
+void SolarTracker::readLdrs(int& N, int& S, int& E, int& W) {
+    // SENS_PWR already HIGH at this point (driven in main.cpp)
+    int sN=0, sS=0, sE=0, sW=0;
+    for (int i = 0; i < 8; i++) {
+        sN += analogRead(PIN_LDR_NORTH);
+        sS += analogRead(PIN_LDR_SOUTH);
+        sE += analogRead(PIN_LDR_EAST);
+        sW += analogRead(PIN_LDR_WEST);
+        delayMicroseconds(500);
+    }
+    N = (sN / 8) - LDR_OFFSET_N;
+    S = (sS / 8) - LDR_OFFSET_S;
+    E = (sE / 8) - LDR_OFFSET_E;
+    W = (sW / 8) - LDR_OFFSET_W;
+}
+
+// ── Rail control ─────────────────────────────────────────────
+void SolarTracker::railOn() {
+    pinMode(PIN_SERVO_SW, OUTPUT);
+    digitalWrite(PIN_SERVO_SW, HIGH);
+    delay(20);   // allow high-side switch + cap to settle
+}
+
+void SolarTracker::railOff() {
+    // Detach servos and set signal pins high-Z before switching off
+    if (g_servo_az.attached()) g_servo_az.detach();
+    if (g_servo_el.attached()) g_servo_el.detach();
+    pinMode(PIN_SERVO_AZ, INPUT);
+    pinMode(PIN_SERVO_EL, INPUT);
+    digitalWrite(PIN_SERVO_SW, LOW);
+}
+
+// ── Move one servo ───────────────────────────────────────────
+float SolarTracker::moveServo(uint8_t pin, float cur, float target,
+                               float mn, float mx) {
+    target = constrain(target, mn, mx);
+    Servo& sv = (pin == PIN_SERVO_AZ) ? g_servo_az : g_servo_el;
+    if (!sv.attached()) sv.attach(pin);
+    sv.write(static_cast<int>(target));
+    delay(SERVO_SETTLE_MS);
+    sv.detach();
+    pinMode(pin, INPUT);
+    return target;
+}
+
+// ── Park ─────────────────────────────────────────────────────
+void SolarTracker::park() {
+    Serial.println("[TRACKER] Parking panel (rain/storm)");
+    railOn();
+    moveServo(PIN_SERVO_AZ, 0, PARK_AZ_DEG, AZ_MIN_DEG, AZ_MAX_DEG);
+    moveServo(PIN_SERVO_EL, 0, PARK_EL_DEG, EL_MIN_DEG, EL_MAX_DEG);
+    railOff();
+}
+
+// ── Go home (dusk) ───────────────────────────────────────────
+void SolarTracker::goHome() {
+    if (_home_done_tonight) return;
+    Serial.println("[TRACKER] Dusk-home: moving to east-facing pose");
+    railOn();
+    moveServo(PIN_SERVO_AZ, 0, HOME_AZ_DEG, AZ_MIN_DEG, AZ_MAX_DEG);
+    moveServo(PIN_SERVO_EL, 0, HOME_EL_DEG, EL_MIN_DEG, EL_MAX_DEG);
+    railOff();
+    _home_done_tonight = true;
+}
+
+// ── Main update ──────────────────────────────────────────────
+void SolarTracker::update(const EnvSnapshot& env,
+                           const PowerSnapshot& power,
+                           SleepTier tier,
+                           float& az, float& el,
+                           bool can_move) {
+    // ── Dusk-home check ──────────────────────────────────────
+    #if ENABLE_DUSK_HOME
+    if (env.lux < LUX_NIGHT && !_home_done_tonight) {
+        if (can_move) goHome();
+        az = HOME_AZ_DEG;
+        el = HOME_EL_DEG;
+        return;
+    }
+    if (env.lux >= LUX_NIGHT * 4.0f) {
+        _home_done_tonight = false;   // new day
+    }
+    #endif
+
+    // ── Rain / wind stow ────────────────────────────────────
+    if (env.raining) {
+        if (can_move) park();
+        az = PARK_AZ_DEG;
+        el = PARK_EL_DEG;
+        return;
+    }
+    #if WIND_STOW_RPM > 0
+    if (power.wind.current_ma > 0 /* use RPM from wind_monitor */ ) {
+        // Wind stow handled in main.cpp; just return
+    }
+    #endif
+
+    // ── Gating ───────────────────────────────────────────────
+    bool tier_ok = (tier <= SleepTier::ECO) ||
+                   (tier == SleepTier::LOW_POWER);  // recovery step in T4
+    if (!can_move || !tier_ok || env.lux < LUX_MIN_TRACK) return;
+
+    // ── Dead-band step algorithm ─────────────────────────────
+    int N, S, E, W;
+    readLdrs(N, S, E, W);
+
+    int err_az = AZ_SIGN * (E - W);
+    int err_el = EL_SIGN * (N - S);
+
+    Serial.printf("[TRACKER] LDR N=%d S=%d E=%d W=%d | err_az=%d err_el=%d\n",
+                  N, S, E, W, err_az, err_el);
+
+    bool moved = false;
+    for (int step = 0; step < MAX_STEPS_PER_WAKE; step++) {
+        bool az_move = abs(err_az) > LDR_DEADBAND;
+        bool el_move = abs(err_el) > LDR_DEADBAND;
+        if (!az_move && !el_move) break;
+
+        if (az_move) {
+            railOn();
+            float new_az = az + (err_az > 0 ? TRACK_STEP_DEG : -TRACK_STEP_DEG);
+            az = moveServo(PIN_SERVO_AZ, az, new_az, AZ_MIN_DEG, AZ_MAX_DEG);
+            railOff();
+            moved = true;
+        }
+        if (el_move) {
+            railOn();
+            float new_el = el + (err_el > 0 ? TRACK_STEP_DEG : -TRACK_STEP_DEG);
+            el = moveServo(PIN_SERVO_EL, el, new_el, EL_MIN_DEG, EL_MAX_DEG);
+            railOff();
+            moved = true;
+        }
+
+        // Re-read LDRs after move
+        if (step < MAX_STEPS_PER_WAKE - 1) {
+            delay(50);
+            readLdrs(N, S, E, W);
+            err_az = AZ_SIGN * (E - W);
+            err_el = EL_SIGN * (N - S);
+        }
+    }
+
+    if (moved) {
+        Serial.printf("[TRACKER] New pose: az=%.1f° el=%.1f°\n", az, el);
+    }
+}

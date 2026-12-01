@@ -1,0 +1,123 @@
+/* ============================================================
+   SEHIN Dashboard — styles.css
+   ============================================================ */
+
+:root {
+  --bg:       #0a0f1e;
+  --card:     #111827;
+  --border:   #1f2d40;
+  --accent:   #22d3ee;
+  --green:    #4ade80;
+  --yellow:   #facc15;
+  --red:      #f87171;
+  --purple:   #c084fc;
+  --muted:    #64748b;
+  --text:     #e2e8f0;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', ui-sans-serif, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+.container { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
+
+.grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.75rem;
+}
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+@media (max-width: 1100px) { .grid-5 { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 768px)  {
+  .grid-5, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+}
+
+/* ── Cards ──────────────────────────────────────────────────── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.card-title {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+/* ── KPI values ─────────────────────────────────────────────── */
+.kpi-val  { font-size: 2rem; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.kpi-unit { font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+
+/* ── Progress bar ────────────────────────────────────────────── */
+.prog-bg { background: #0a0f1e; border-radius: 999px; overflow: hidden; height: 6px; margin-top: 6px; }
+.prog-fill { height: 100%; border-radius: 999px; transition: width 0.4s, background 0.4s; }
+
+/* ── Tier badge ─────────────────────────────────────────────── */
+.tier-badge {
+  display: inline-block;
+  font-size: 0.65rem; font-weight: 700;
+  padding: 2px 10px; border-radius: 999px;
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.tier-1 { background: #052e16; color: #4ade80; border: 1px solid #16a34a; }
+.tier-2 { background: #0c1a2e; color: #22d3ee; border: 1px solid #0891b2; }
+.tier-3 { background: #1c1601; color: #facc15; border: 1px solid #ca8a04; }
+.tier-4 { background: #2d0f00; color: #fb923c; border: 1px solid #c2410c; }
+.tier-5 { background: #3b0202; color: #f87171; border: 1px solid #dc2626; animation: pulse-red 1s infinite; }
+.tier-6 { background: #1e1b4b; color: #c084fc; border: 1px solid #9333ea; animation: pulse-purple 1.5s infinite; }
+
+@keyframes pulse-red    { 0%,100%{opacity:1}50%{opacity:0.6} }
+@keyframes pulse-purple { 0%,100%{opacity:1}50%{opacity:0.5} }
+
+/* ── SOC arc (CSS doughnut) ──────────────────────────────────── */
+.soc-wrap { position: relative; width: 120px; height: 60px; margin: 0 auto; overflow: hidden; }
+.soc-arc  { position: absolute; width: 120px; height: 120px;
+            border-radius: 50%; top: 0; left: 0;
+            transition: background 0.5s; }
+.soc-cover { position: absolute; width: 80px; height: 80px;
+             background: var(--card); border-radius: 50%;
+             top: 20px; left: 20px; }
+.soc-label { position: absolute; bottom: 0; width: 100%; text-align: center;
+             font-size: 1.1rem; font-weight: 800; }
+
+/* ── Chart wrapper ───────────────────────────────────────────── */
+.chart-wrap { position: relative; height: 220px; }
+
+/* ── Fault pills ─────────────────────────────────────────────── */
+.fault-pill {
+  display: inline-block; font-size: 0.6rem; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px;
+  background: #3b0202; color: #f87171; border: 1px solid #dc2626;
+  margin: 2px;
+}
+
+/* ── Connection status ───────────────────────────────────────── */
+.conn-pill {
+  font-size: 0.7rem; font-weight: 600;
+  padding: 3px 10px; border-radius: 999px;
+}
+.conn-online  { background: #052e16; color: #4ade80; }
+.conn-offline { background: #3b0202; color: #f87171; }
+.conn-stale   { background: #1c1601; color: #facc15; }
+
+/* ── Gauge chart override ────────────────────────────────────── */
+canvas { max-width: 100%; }
+
+/* ── Scrollbar ───────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }

@@ -1,0 +1,34 @@
+# SEHIN — Code owners
+# Format: <pattern>  <@github-username>
+# Update usernames once teammates accept the repo invitation.
+
+# Member 1 — Power & BMS
+firmware/src/power/              @NarendraB-M
+firmware/lib/core_logic/soc_model*  @NarendraB-M
+firmware/lib/core_logic/tier_policy* @NarendraB-M
+firmware/include/config.h        @NarendraB-M
+firmware/test/test_soc_model/    @NarendraB-M
+firmware/test/test_tier_policy/  @NarendraB-M
+
+# Member 2 — Harvesting, Sensors & Actuators
+firmware/src/harvesting/         @AlanJoyV
+firmware/src/sensors/            @AlanJoyV
+firmware/lib/core_logic/rpm_math* @AlanJoyV
+firmware/bench/servos_ldr/       @AlanJoyV
+firmware/bench/hall_rpm/         @AlanJoyV
+firmware/test/test_rpm_math/     @AlanJoyV
+
+# Member 3 — Cloud, MQTT & UI
+firmware/src/comms/              @vageeshgaonkar1-git
+firmware/src/ui/                 @vageeshgaonkar1-git
+cloud/                           @vageeshgaonkar1-git
+firmware/include/root_ca.h       @vageeshgaonkar1-git
+
+# Member 4 — Integration, CI & QA
+firmware/src/main.cpp            @vageeshgaonkar1-git
+firmware/include/pins.h          @vageeshgaonkar1-git
+firmware/include/types.h         @vageeshgaonkar1-git
+.github/                         @vageeshgaonkar1-git
+hardware/                        @vageeshgaonkar1-git
+docs/                            @vageeshgaonkar1-git
+firmware/bench/i2c_scanner/      @vageeshgaonkar1-git

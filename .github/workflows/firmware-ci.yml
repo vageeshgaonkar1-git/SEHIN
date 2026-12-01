@@ -1,0 +1,39 @@
+name: firmware-ci
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Provide placeholder credentials for CI
+        run: cp firmware/include/secrets.example.h firmware/include/secrets.h
+
+      - name: Build field firmware
+        run: pio run -d firmware -e esp32dev
+
+      - name: Build demo firmware
+        run: pio run -d firmware -e esp32dev_demo
+
+      - name: Run native unit tests
+        run: pio test -d firmware -e native

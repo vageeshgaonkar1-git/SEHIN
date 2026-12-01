@@ -1,0 +1,24 @@
+{
+  "schema": "sehin/telemetry",
+  "title":  "SEHIN Telemetry Packet v1",
+  "fields": {
+    "v":           "integer — schema version, always 1",
+    "node_id":     "string",
+    "fw":          "string — firmware semver",
+    "wake":        "string — TIMER|RAIN|COLD_BOOT",
+    "boot_count":  "integer",
+    "active_ms":   "integer",
+    "next_wake_s": "integer",
+    "power":       { "solar_v": "number", "solar_ma": "number>=0", "solar_mw": "number>=0",
+                     "wind_v": "number",  "wind_ma":  "number>=0", "wind_mw":  "number>=0",
+                     "solar_share_pct": "0-100", "wind_share_pct": "0-100", "load_mw": "number>=0" },
+    "battery":     { "voltage_v": "number", "current_ma": "number signed +charging",
+                     "soc_pct": "0-100", "soc_src": "OCV|COULOMB|FUSED",
+                     "temp_c": "number", "autonomy_hrs": "number>=0",
+                     "sleep_tier": "1-6", "mode": "string" },
+    "harvesting":  { "azimuth_deg": "0-180", "elevation_deg": "0-180", "vawt_rpm": "integer>=0" },
+    "environment": { "lux": "number>=0", "raining": "boolean",
+                     "temp_c": "number", "humidity_pct": "0-100", "pressure_hpa": "number" },
+    "faults":      "array of OVER_TEMP|SENSOR_FAULT|BROWNOUT|COLD_CHARGE|WIFI_DEGRADED|LOW_SOC"
+  }
+}

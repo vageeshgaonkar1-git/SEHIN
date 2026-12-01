@@ -1,0 +1,35 @@
+Ref,Component,Value/Part,Qty,Notes
+U1,ESP32-WROOM-32 DevKit,30-pin,1,Target MCU
+U2,INA3221,0x40 I2C 3-ch power monitor,1,Verify lib: beastdevices/INA3221
+U3,BH1750,0x23 I2C lux sensor,1,
+U4,DS18B20,1-Wire temperature,1,4.7k pull-up to 3.3V
+U5,BH280,0x76 I2C (optional),1,ENABLE_BME280=0 baseline
+U6,SSD1306,0x3C OLED 0.96" (optional),1,ENABLE_OLED=1
+Q1,AO3401A,P-FET SOT-23 high-side switch,2,H1/H2; spare included
+Q2,2N7002,N-FET SOT-23 gate driver,2,H1/H2; spare included
+D1-D3,1N5819 / SS14,Schottky diode,3,H10 charger isolation
+IC1,AP2112K-3.3,LDO 600mA Iq~55uA SOT-23-5,1,H4-B; replaces AMS1117
+THM1-2,KSD9700 45C NC,45C thermostat,2,H6; check DC contact rating
+BAT1,18650 protected TP4056 module,DW01+dual-FET type,1,H6
+S1,MG90S servo,azimuth,1,
+S2,MG90S servo,elevation,1,
+HAL1,A3144 Hall sensor module,DO pull-up module,1,H3; powered from HALL_PWR at 3.3V
+RAIN1,Raindrop sensor module,DO output,1,powered from RAIN_PWR
+LDR1-4,10k LDR,photoresistor,4,
+R1-4,10k,LDR divider lower resistor,4,
+R5,100k,Gate pull-down (servo switch),2,
+R6,4.7k,DS18B20 pull-up,1,
+R7,100k,Gate pull-up (AO3401A),1,
+R8,65k (64.9k),CN3791 MPPT R_top (verify Vmp),1,measure Vmp first
+R9,10k,CN3791 MPPT R_bottom,1,
+C1,1000uF >= 10V,Servo rail buffer,1,H7/H9
+C2,220uF low-ESR,ESP32 supply decoupling,2,H9
+C3,22uF ceramic,ESP32 supply ceramic,2,H9
+C4,1uF,Gate soft-start (AO3401A),1,H1
+J1,2-pin jumper,LDO/USB isolation,1,H4-B; never back-feed while programming
+CN1,CN3791 MPPT charger module,,1,H10
+TP1,TP4056 protected module,,1,H6; wind charger input
+MT1,MT3608 boost converter,,1,wind VAWT -> 5V
+VAWT,DC generator 0.55W,,1,stationary omnidirectional VAWT
+SOLAR,2x 5V panel series,dual-axis tracker,2,H10 Vmp measure
+SERVO_GIMBAL,Dual-axis gimbal,,1,for solar panels
