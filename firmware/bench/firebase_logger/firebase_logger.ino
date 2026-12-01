@@ -39,11 +39,14 @@
 #define FB_LIVE        "/sehin/node01/live.json"
 #define FB_LOG         "/sehin/node01/log"
 #define FB_RESET_FLAG  "/sehin/node01/reset_energy.json"
+#define FB_CONFIG      "/sehin/node01/config.json"
 
 // ── Timing ───────────────────────────────────────────────────
-// Sensors sampled every 1 s; Firebase updated every PUSH_EVERY_S.
-// Set to 10 for demo, 15 for field use.
-#define PUSH_EVERY_S   10
+// Push interval is adjustable from the dashboard (1–120 s).
+// Default 10 s; dashboard writes config/push_interval_s to Firebase.
+#define PUSH_DEFAULT_S  10
+#define PUSH_MIN_S       1
+#define PUSH_MAX_S     120
 
 // ── Hardware pins ────────────────────────────────────────────
 #define PIN_SDA       21
@@ -91,7 +94,8 @@ float         g_solar_mWh = 0.0f;
 float         g_wind_mWh  = 0.0f;
 unsigned long g_lastMs    = 0;
 uint32_t      g_seq       = 0;
-uint32_t      g_cycleCount = 0;   // counts 1-s cycles; push every PUSH_EVERY_S
+uint32_t      g_cycleCount = 0;   // counts 1-s cycles; push every g_pushEveryS
+uint32_t      g_pushEveryS = PUSH_DEFAULT_S;  // updated from Firebase config
 
 // Latest averaged readings (updated each cycle, pushed every PUSH_EVERY_S)
 float g_sV = 0, g_sI = 0, g_sP = 0;
@@ -141,6 +145,32 @@ bool checkAndClearResetFlag() {
         http.end();
     }
     return reset;
+}
+
+// ═════════════════════════════════════════════════════════════
+//  Read config from Firebase (push_interval_s set by dashboard)
+// ═════════════════════════════════════════════════════════════
+void fetchConfig() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    HTTPClient http;
+    char url[256];
+    snprintf(url, sizeof(url), "https://%s%s", FB_HOST, FB_CONFIG);
+    http.begin(url);
+    int code = http.GET();
+    if (code == 200) {
+        String body = http.getString();
+        JsonDocument doc;
+        if (deserializeJson(doc, body) == DeserializationError::Ok) {
+            int s = doc["push_interval_s"] | (int)g_pushEveryS;
+            s = constrain(s, PUSH_MIN_S, PUSH_MAX_S);
+            if ((uint32_t)s != g_pushEveryS) {
+                g_pushEveryS = s;
+                Serial.printf("[CFG] Push interval updated → %lu s\n",
+                              (unsigned long)g_pushEveryS);
+            }
+        }
+    }
+    http.end();
 }
 
 // ═════════════════════════════════════════════════════════════
@@ -222,7 +252,7 @@ void setup() {
     Serial.println("\n╔════════════════════════════════╗");
     Serial.println("║   SEHIN  Firebase Logger       ║");
     Serial.println("╚════════════════════════════════╝");
-    Serial.printf("[CFG] Push every %d s  |  Sensor read every 1 s\n", PUSH_EVERY_S);
+    Serial.printf("[CFG] Default push every %d s (adjustable from dashboard)\n", PUSH_DEFAULT_S);
 
     Wire.begin(PIN_SDA, PIN_SCL);
     Wire.setClock(100000);
@@ -297,11 +327,14 @@ void loop() {
 
     g_cycleCount++;
 
-    // ── Push to Firebase every PUSH_EVERY_S cycles ───────────
-    if (g_cycleCount >= (uint32_t)PUSH_EVERY_S) {
+    // ── Push to Firebase every g_pushEveryS cycles ───────────
+    if (g_cycleCount >= g_pushEveryS) {
         g_cycleCount = 0;
 
-        // Check reset flag first (only on push cycles to save calls)
+        // Read config (may update g_pushEveryS for next window)
+        fetchConfig();
+
+        // Check reset flag
         if (checkAndClearResetFlag()) {
             g_solar_mWh = 0.0f;
             g_wind_mWh  = 0.0f;

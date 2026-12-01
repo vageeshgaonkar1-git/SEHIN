@@ -225,26 +225,52 @@
     </div>
   </div>
 
-  <!-- RECENT READINGS TABLE -->
-  <div class="card" style="margin-bottom:.75rem;overflow-x:auto;">
-    <div class="card-title">Recent Readings (last 10)</div>
-    <table class="rtable">
-      <thead>
-        <tr>
-          <th>Time</th>
-          <th class="col-s">Sol V</th>
-          <th class="col-s">Sol mA</th>
-          <th class="col-s">Sol mW</th>
-          <th class="col-w">Wind V</th>
-          <th class="col-w">Wind mA</th>
-          <th class="col-w">Wind mW</th>
-          <th class="col-b">Bat V</th>
-          <th class="col-b">Bat mA</th>
-          <th>State</th>
-        </tr>
-      </thead>
-      <tbody id="readingsBody"></tbody>
-    </table>
+  <!-- INTERVAL KNOB + RECENT READINGS TABLE -->
+  <div class="g2" style="margin-bottom:.75rem;">
+
+    <!-- Interval knob card -->
+    <div class="card" style="display:flex;flex-direction:column;justify-content:center;">
+      <div class="card-title">⏱ Firebase Push Interval</div>
+      <div style="display:flex;align-items:center;gap:.75rem;margin-top:.5rem;">
+        <input type="range" id="intervalSlider" min="1" max="120" value="10"
+          oninput="setIntervalKnob(this.value)"
+          style="flex:1;accent-color:#22d3ee;cursor:pointer;"/>
+        <span id="intervalLabel"
+          style="font-size:1.1rem;font-weight:800;color:#22d3ee;min-width:40px;text-align:right;">
+          10 s
+        </span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:.6rem;color:#475569;margin-top:3px;">
+        <span>1 s</span><span>30 s</span><span>60 s</span><span>120 s</span>
+      </div>
+      <p style="font-size:.6rem;color:#64748b;margin-top:.6rem;">
+        Drag to change how often the ESP32 pushes to Firebase.<br/>
+        Dashboard polling automatically matches.
+      </p>
+    </div>
+
+    <!-- Recent readings table -->
+    <div class="card" style="overflow-x:auto;">
+      <div class="card-title">Recent Readings (last 10)</div>
+      <table class="rtable">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th class="col-s">Sol V</th>
+            <th class="col-s">Sol mA</th>
+            <th class="col-s">Sol mW</th>
+            <th class="col-w">Wind V</th>
+            <th class="col-w">Wind mA</th>
+            <th class="col-w">Wind mW</th>
+            <th class="col-b">Bat V</th>
+            <th class="col-b">Bat mA</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody id="readingsBody"></tbody>
+      </table>
+    </div>
+
   </div>
 
 </div><!-- /wrap -->
@@ -254,6 +280,11 @@
 const FB        = 'https://sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app';
 const LIVE      = `${FB}/sehin/node01/live.json`;
 const RESET_URL = `${FB}/sehin/node01/reset_energy.json`;
+const CONFIG_URL= `${FB}/sehin/node01/config.json`;
+
+// ── Poll interval (seconds) — updated by the interval knob ──
+let g_pollIntervalS = 10;
+let g_pollTimer     = null;
 
 // ── Scale constants ──────────────────────────────────────────
 const SOLAR_MAX = 1000, WIND_MAX = 300;
@@ -307,15 +338,13 @@ const cCurrent = new Chart(document.getElementById('chartCurrent'), {
   ]}, options: BASE
 });
 
-// Voltage chart
+// Voltage chart — Solar V and Wind V only (Battery V lives on its own chart)
 const cVoltage = new Chart(document.getElementById('chartVoltage'), {
   type: 'line', data: { labels, datasets: [
     { label:'Solar V',  data:dSolarV,  borderColor:'#eab308',
       backgroundColor:'rgba(234,179,8,.06)',   tension:.3, pointRadius:2 },
     { label:'Wind V',   data:dWindV,   borderColor:'#a855f7',
-      backgroundColor:'rgba(168,85,247,.06)',  tension:.3, pointRadius:2 },
-    { label:'Bat V',    data:dBattV2,  borderColor:'#4ade80',
-      backgroundColor:'rgba(74,222,128,.06)',  tension:.3, pointRadius:2 }
+      backgroundColor:'rgba(168,85,247,.06)',  tension:.3, pointRadius:2 }
   ]}, options: BASE
 });
 
@@ -329,9 +358,9 @@ function pushChart(d) {
   dWindMa.push( parseFloat(d.wind?.ma  ?? 0));
   dSolarV.push( parseFloat(d.solar?.v  ?? 0));
   dWindV.push(  parseFloat(d.wind?.v   ?? 0));
-  dBattV2.push( parseFloat(d.battery?.v ?? 0));
+  // dBattV2 no longer used in cVoltage but kept for future use
   if (labels.length > MAX_PTS) {
-    [labels,dSolar,dWind,dBatt,dSolarMa,dWindMa,dSolarV,dWindV,dBattV2]
+    [labels,dSolar,dWind,dBatt,dSolarMa,dWindMa,dSolarV,dWindV]
       .forEach(a=>a.shift());
   }
   cPower.update('none');
@@ -465,17 +494,39 @@ async function resetEnergy() {
   }
 }
 
-// ── Stale watchdog ───────────────────────────────────────────
+// ── Stale watchdog (threshold = 3.5× current poll interval) ──
 let g_last = 0;
 setInterval(() => {
   if(!g_last) return;
   const p = $('connPill'); if(!p) return;
-  if(Date.now()-g_last > 35000 && p.classList.contains('p-live')) {
+  const staleMs = g_pollIntervalS * 3500;
+  if(Date.now()-g_last > staleMs && p.classList.contains('p-live')) {
     p.textContent = '⚠ Stale'; p.className = 'pill p-stale';
   }
 }, 5000);
 
-// ── Poll Firebase every 10 s (matches firmware push interval) ─
+// ── Interval knob: write to Firebase, reschedule poll, update UI ─
+async function setIntervalKnob(s) {
+  s = Math.max(1, Math.min(120, parseInt(s, 10)));
+  const lbl = $('intervalLabel');
+  if(lbl) lbl.textContent = s + ' s';
+
+  // Write config to Firebase so firmware picks it up on next push
+  try {
+    await fetch(CONFIG_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ push_interval_s: s })
+    });
+  } catch(e) { console.warn('[SEHIN] config write:', e.message); }
+
+  // Reschedule dashboard poll to match
+  g_pollIntervalS = s;
+  if(g_pollTimer) clearInterval(g_pollTimer);
+  g_pollTimer = setInterval(poll, s * 1000);
+}
+
+// ── Poll Firebase ─────────────────────────────────────────────
 async function poll() {
   const p = $('connPill');
   try {
@@ -491,7 +542,8 @@ async function poll() {
     console.warn('[SEHIN]', err.message);
   }
 }
-setInterval(poll, 10000);
+// Initial poll + schedule at default interval
+g_pollTimer = setInterval(poll, g_pollIntervalS * 1000);
 poll();
 </script>
 </body>
