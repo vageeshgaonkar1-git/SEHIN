@@ -1,24 +1,27 @@
 // ============================================================
 //  SEHIN — firebase_logger.ino
-//  Single-file firmware. Flash this, open index.html, done.
+//  Single-file firmware. Flash this, then open:
+//  https://sehin.vercel.app  to see live data.
 //
-//  HARDWARE (do NOT change wiring):
-//    INA3221  → SDA=GPIO21  SCL=GPIO22  (I2C address 0x40)
-//      Channel 1 → Solar  (CN3791 input)
-//      Channel 2 → Wind   (TP4056 input)
-//      Channel 3 → Battery (shunt in-line, + = charging)
-//    GPIO 39  → Wind turbine raw voltage via 1:2 resistor divider
+//  ── HARDWARE (do NOT change wiring) ─────────────────────────
+//    INA3221  SDA=GPIO21  SCL=GPIO22  I2C address 0x40
+//      Ch 1 → Solar  (at CN3791 MPPT charger input)
+//      Ch 2 → Wind   (at TP4056 charger input)
+//      Ch 3 → Battery (shunt in-line; + = charging)
+//    GPIO 39 → Wind turbine raw voltage via 1:2 resistor divider
 //
-//  WHAT THIS DOES EVERY SECOND:
-//    Reads all channels → builds JSON → pushes to Firebase RTDB
-//    Dashboard (index.html) polls Firebase and shows live charts
+//  ── WHAT THIS DOES EVERY SECOND ─────────────────────────────
+//    1. Read INA3221 Ch1/Ch2/Ch3 (voltage + current)
+//    2. Read GPIO 39 ADC (16-sample avg × 2 → actual turbine V)
+//    3. Accumulate solar_mWh and wind_mWh totals
+//    4. Push JSON to Firebase RTDB → dashboard reads it live
 //
-//  ONE THING TO CHANGE BEFORE FLASHING:
-//    Set WIFI_SSID and WIFI_PASSWORD below to your hotspot
+//  ── ONLY CHANGE BEFORE FLASHING ─────────────────────────────
+//    Update WIFI_SSID and WIFI_PASSWORD two lines below
 //
-//  LIBRARY NEEDED (Arduino IDE → Tools → Manage Libraries):
-//    ArduinoJson  by Benoit Blanchon  version 7.x
-//    (WiFi and HTTPClient are built into the ESP32 board package)
+//  ── LIBRARY TO INSTALL ───────────────────────────────────────
+//    VS Code + PlatformIO: already in platformio.ini
+//    Arduino IDE: Tools → Manage Libraries → ArduinoJson 7.x
 // ============================================================
 
 #include <Arduino.h>
