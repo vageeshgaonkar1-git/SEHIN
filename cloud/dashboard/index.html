@@ -6,7 +6,6 @@
   <title>SEHIN — Smart Energy Harvesting IoT Node</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
-    /* ── Reset & base ──────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       --bg:     #0a0f1e;
@@ -25,15 +24,11 @@
       font-family: 'Inter', ui-sans-serif, sans-serif;
       font-size: 14px; line-height: 1.5; overflow-x: hidden;
     }
-
-    /* ── Layout ────────────────────────────────────────────── */
-    .wrap   { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
-    .g5     { display: grid; grid-template-columns: repeat(5,1fr); gap:.75rem; margin-bottom:.75rem; }
-    .g2     { display: grid; grid-template-columns: 1fr 1fr;       gap:.75rem; margin-bottom:.75rem; }
+    .wrap  { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
+    .g5    { display: grid; grid-template-columns: repeat(5,1fr); gap:.75rem; margin-bottom:.75rem; }
+    .g2    { display: grid; grid-template-columns: 1fr 1fr;       gap:.75rem; margin-bottom:.75rem; }
     @media(max-width:1100px){ .g5{ grid-template-columns:repeat(3,1fr); } }
     @media(max-width:768px) { .g5,.g2{ grid-template-columns:1fr; } }
-
-    /* ── Card ──────────────────────────────────────────────── */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -45,16 +40,11 @@
       text-transform:uppercase; letter-spacing:.08em;
       color: var(--muted); margin-bottom:.5rem;
     }
-
-    /* ── KPI ───────────────────────────────────────────────── */
     .kpi     { font-size:2rem; font-weight:800; letter-spacing:-1px; line-height:1; }
     .kpi-sub { font-size:.65rem; color:var(--muted); margin-top:2px; }
-
-    /* ── Progress bar ──────────────────────────────────────── */
+    .kpi-pwr { font-size:.7rem; font-weight:600; margin-top:4px; opacity:.75; }
     .pb  { background:#0a0f1e; border-radius:999px; overflow:hidden; height:6px; margin-top:6px; }
     .pf  { height:100%; border-radius:999px; transition:width .4s,background .4s; }
-
-    /* ── Badge ─────────────────────────────────────────────── */
     .badge {
       display:inline-block; font-size:.65rem; font-weight:700;
       padding:2px 10px; border-radius:999px;
@@ -63,23 +53,29 @@
     .b-charging    { background:#052e16; color:#4ade80; border:1px solid #16a34a; }
     .b-discharging { background:#2d0f00; color:#fb923c; border:1px solid #c2410c; }
     .b-idle        { background:#0c1a2e; color:#22d3ee; border:1px solid #0891b2; }
-
-    /* ── Status pill ───────────────────────────────────────── */
     .pill { font-size:.7rem; font-weight:600; padding:3px 10px; border-radius:999px; }
     .p-live    { background:#052e16; color:#4ade80; }
     .p-offline { background:#3b0202; color:#f87171; }
     .p-stale   { background:#1c1601; color:#facc15; }
-
-    /* ── Chart wrapper ─────────────────────────────────────── */
     .ch { position:relative; height:220px; }
-
-    /* ── Raw JSON ──────────────────────────────────────────── */
-    pre#rawJson {
-      font-size:.65rem; color:var(--muted);
-      white-space:pre-wrap; overflow-x:auto; margin-top:4px;
+    /* Recent readings table */
+    .rtable { width:100%; border-collapse:collapse; font-size:.65rem; margin-top:.5rem; }
+    .rtable th {
+      background:#0a0f1e; color:#64748b; font-weight:600;
+      padding:5px 8px; text-align:right; white-space:nowrap;
+      border-bottom:1px solid #1f2d40;
     }
-
-    /* ── Scrollbar ─────────────────────────────────────────── */
+    .rtable th:first-child { text-align:left; }
+    .rtable td {
+      padding:4px 8px; text-align:right; white-space:nowrap;
+      border-bottom:1px solid #162032;
+    }
+    .rtable td:first-child { text-align:left; color:#64748b; }
+    .rtable tr:nth-child(even) td { background:#0d1526; }
+    .rtable tr:hover td { background:#162032; }
+    .col-s  { color:#facc15; }
+    .col-w  { color:#c084fc; }
+    .col-b  { color:#4ade80; }
     ::-webkit-scrollbar { width:6px; }
     ::-webkit-scrollbar-track { background:var(--bg); }
     ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
@@ -111,28 +107,30 @@
 
     <!-- Solar -->
     <div class="card" style="text-align:center;">
-      <div class="card-title">☀ Solar Power</div>
-      <div class="kpi" id="kpiSolarMw" style="color:#facc15;">—</div>
-      <div class="kpi-sub">mW</div>
-      <div class="pb"><div id="progSolar" class="pf" style="width:0%;background:#facc15;"></div></div>
-      <div style="font-size:.65rem;color:#64748b;margin-top:4px;">
-        <span id="kpiSolarV">—</span> V · <span id="kpiSolarMa">—</span> mA
+      <div class="card-title">☀ Solar</div>
+      <div class="kpi" id="kpiSolarMa" style="color:#facc15;">—</div>
+      <div class="kpi-sub">mA</div>
+      <div style="font-size:.75rem;color:#94a3b8;margin-top:5px;">
+        <span id="kpiSolarV">—</span> V
       </div>
-      <div style="font-size:.65rem;color:#facc15;margin-top:2px;">
+      <div class="kpi-pwr" id="kpiSolarPwr" style="color:#facc15;">— mW</div>
+      <div class="pb"><div id="progSolar" class="pf" style="width:0%;background:#facc15;"></div></div>
+      <div style="font-size:.65rem;color:#facc15;margin-top:4px;">
         Share: <span id="kpiSolarShare">—</span>%
       </div>
     </div>
 
     <!-- Wind -->
     <div class="card" style="text-align:center;">
-      <div class="card-title">💨 Wind Power</div>
-      <div class="kpi" id="kpiWindMw" style="color:#c084fc;">—</div>
-      <div class="kpi-sub">mW</div>
-      <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
-      <div style="font-size:.65rem;color:#64748b;margin-top:4px;">
-        <span id="kpiWindV">—</span> V · <span id="kpiWindMa">—</span> mA
+      <div class="card-title">💨 Wind</div>
+      <div class="kpi" id="kpiWindMa" style="color:#c084fc;">—</div>
+      <div class="kpi-sub">mA</div>
+      <div style="font-size:.75rem;color:#94a3b8;margin-top:5px;">
+        <span id="kpiWindV">—</span> V
       </div>
-      <div style="font-size:.65rem;color:#c084fc;margin-top:2px;">
+      <div class="kpi-pwr" id="kpiWindPwr" style="color:#c084fc;">— mW</div>
+      <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
+      <div style="font-size:.65rem;color:#c084fc;margin-top:4px;">
         Turbine: <span id="kpiWindRaw">—</span> V
       </div>
     </div>
@@ -189,10 +187,10 @@
 
   </div><!-- /g5 -->
 
-  <!-- CHARTS -->
+  <!-- CHARTS ROW 1: Power + Battery voltage -->
   <div class="g2">
     <div class="card">
-      <div class="card-title">Live Power Stream (mW) — last 60 s</div>
+      <div class="card-title">Live Power (mW) — last 60 s</div>
       <div class="ch"><canvas id="chartPower"></canvas></div>
     </div>
     <div class="card">
@@ -201,10 +199,38 @@
     </div>
   </div>
 
-  <!-- RAW JSON -->
-  <div class="card" style="margin-bottom:.75rem;">
-    <div class="card-title">Last Firebase Payload</div>
-    <pre id="rawJson">waiting for first packet…</pre>
+  <!-- CHARTS ROW 2: Current + Voltage -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Current (mA) vs Time — last 60 s</div>
+      <div class="ch"><canvas id="chartCurrent"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Voltage (V) vs Time — last 60 s</div>
+      <div class="ch"><canvas id="chartVoltage"></canvas></div>
+    </div>
+  </div>
+
+  <!-- RECENT READINGS TABLE -->
+  <div class="card" style="margin-bottom:.75rem;overflow-x:auto;">
+    <div class="card-title">Recent Readings (last 10)</div>
+    <table class="rtable">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th class="col-s">Sol V</th>
+          <th class="col-s">Sol mA</th>
+          <th class="col-s">Sol mW</th>
+          <th class="col-w">Wind V</th>
+          <th class="col-w">Wind mA</th>
+          <th class="col-w">Wind mW</th>
+          <th class="col-b">Bat V</th>
+          <th class="col-b">Bat mA</th>
+          <th>State</th>
+        </tr>
+      </thead>
+      <tbody id="readingsBody"></tbody>
+    </table>
   </div>
 
 </div><!-- /wrap -->
@@ -219,11 +245,15 @@ const RESET_URL = `${FB}/sehin/node01/reset_energy.json`;
 const SOLAR_MAX = 1000, WIND_MAX = 300;
 const BATT_MIN  = 3.0,  BATT_MAX = 4.2;
 const MAX_PTS   = 60;
+const MAX_ROWS  = 10;
 
 // ── Chart data arrays ────────────────────────────────────────
-const labels = [], dSolar = [], dWind = [], dBatt = [];
+const labels   = [];
+const dSolar   = [], dWind   = [], dBatt  = [];   // power / batt-V charts
+const dSolarMa = [], dWindMa = [];                 // current chart
+const dSolarV  = [], dWindV  = [], dBattV2 = [];   // voltage chart
 
-// ── Chart.js ─────────────────────────────────────────────────
+// ── Shared chart options ─────────────────────────────────────
 const BASE = {
   responsive: true, maintainAspectRatio: false,
   animation: { duration: 0 },
@@ -234,6 +264,7 @@ const BASE = {
   }
 };
 
+// Power chart
 const cPower = new Chart(document.getElementById('chartPower'), {
   type: 'line', data: { labels, datasets: [
     { label:'Solar mW', data:dSolar, borderColor:'#facc15',
@@ -243,6 +274,7 @@ const cPower = new Chart(document.getElementById('chartPower'), {
   ]}, options: BASE
 });
 
+// Battery voltage chart
 const cBatt = new Chart(document.getElementById('chartBatt'), {
   type: 'line', data: { labels, datasets: [
     { label:'V_batt', data:dBatt, borderColor:'#4ade80',
@@ -251,14 +283,47 @@ const cBatt = new Chart(document.getElementById('chartBatt'), {
     y: { ...BASE.scales.y, min: 3.0, max: 4.3 } } }
 });
 
+// Current chart
+const cCurrent = new Chart(document.getElementById('chartCurrent'), {
+  type: 'line', data: { labels, datasets: [
+    { label:'Solar mA', data:dSolarMa, borderColor:'#facc15',
+      backgroundColor:'rgba(250,204,21,.08)', tension:.3, pointRadius:2 },
+    { label:'Wind mA',  data:dWindMa,  borderColor:'#c084fc',
+      backgroundColor:'rgba(192,132,252,.08)', tension:.3, pointRadius:2 }
+  ]}, options: BASE
+});
+
+// Voltage chart
+const cVoltage = new Chart(document.getElementById('chartVoltage'), {
+  type: 'line', data: { labels, datasets: [
+    { label:'Solar V',  data:dSolarV,  borderColor:'#eab308',
+      backgroundColor:'rgba(234,179,8,.06)',   tension:.3, pointRadius:2 },
+    { label:'Wind V',   data:dWindV,   borderColor:'#a855f7',
+      backgroundColor:'rgba(168,85,247,.06)',  tension:.3, pointRadius:2 },
+    { label:'Bat V',    data:dBattV2,  borderColor:'#4ade80',
+      backgroundColor:'rgba(74,222,128,.06)',  tension:.3, pointRadius:2 }
+  ]}, options: BASE
+});
+
 function pushChart(d) {
-  labels.push(new Date().toLocaleTimeString());
+  const t = new Date().toLocaleTimeString();
+  labels.push(t);
   dSolar.push(parseFloat(d.solar?.mw  ?? 0));
   dWind.push( parseFloat(d.wind?.mw   ?? 0));
   dBatt.push( parseFloat(d.battery?.v ?? 0));
-  if (labels.length > MAX_PTS) [labels,dSolar,dWind,dBatt].forEach(a=>a.shift());
+  dSolarMa.push(parseFloat(d.solar?.ma ?? 0));
+  dWindMa.push( parseFloat(d.wind?.ma  ?? 0));
+  dSolarV.push( parseFloat(d.solar?.v  ?? 0));
+  dWindV.push(  parseFloat(d.wind?.v   ?? 0));
+  dBattV2.push( parseFloat(d.battery?.v ?? 0));
+  if (labels.length > MAX_PTS) {
+    [labels,dSolar,dWind,dBatt,dSolarMa,dWindMa,dSolarV,dWindV,dBattV2]
+      .forEach(a=>a.shift());
+  }
   cPower.update('none');
   cBatt.update('none');
+  cCurrent.update('none');
+  cVoltage.update('none');
 }
 
 // ── DOM helpers ──────────────────────────────────────────────
@@ -266,26 +331,69 @@ const $  = id => document.getElementById(id);
 const st = (id,v) => { const e=$(id); if(e) e.textContent = v; };
 const sb = (id,pct,col) => {
   const e=$(id); if(!e) return;
-  e.style.width      = Math.min(100,Math.max(0,pct))+'%';
+  e.style.width = Math.min(100,Math.max(0,pct))+'%';
   if(col) e.style.background = col;
 };
 
-// ── Render ───────────────────────────────────────────────────
+// ── Recent readings table ────────────────────────────────────
+const readings = [];   // ring buffer, newest first
+
+function pushReading(d) {
+  const t = new Date().toLocaleTimeString();
+  const bs = d.battery?.state ?? 'idle';
+  const stateColor = bs==='charging'?'#4ade80':bs==='discharging'?'#fb923c':'#64748b';
+  readings.unshift({
+    t,
+    sV:  parseFloat(d.solar?.v    ?? 0).toFixed(2),
+    sMa: parseFloat(d.solar?.ma   ?? 0).toFixed(1),
+    sMw: parseFloat(d.solar?.mw   ?? 0).toFixed(1),
+    wV:  parseFloat(d.wind?.v     ?? 0).toFixed(2),
+    wMa: parseFloat(d.wind?.ma    ?? 0).toFixed(1),
+    wMw: parseFloat(d.wind?.mw    ?? 0).toFixed(1),
+    bV:  parseFloat(d.battery?.v  ?? 0).toFixed(3),
+    bMa: parseFloat(d.battery?.ma ?? 0).toFixed(1),
+    bs, stateColor
+  });
+  if (readings.length > MAX_ROWS) readings.pop();
+
+  const tbody = $('readingsBody');
+  if (!tbody) return;
+  tbody.innerHTML = readings.map(r => `
+    <tr>
+      <td>${r.t}</td>
+      <td class="col-s">${r.sV}</td>
+      <td class="col-s">${r.sMa}</td>
+      <td class="col-s">${r.sMw}</td>
+      <td class="col-w">${r.wV}</td>
+      <td class="col-w">${r.wMa}</td>
+      <td class="col-w">${r.wMw}</td>
+      <td class="col-b">${r.bV}</td>
+      <td style="color:${r.bMa>=0?'#4ade80':'#fb923c'}">${r.bMa}</td>
+      <td style="color:${r.stateColor}">${r.bs}</td>
+    </tr>`).join('');
+}
+
+// ── Render KPI cards ─────────────────────────────────────────
 function render(d) {
-  // Solar
+  // Solar — primary: mA
+  const sMa = parseFloat(d.solar?.ma ?? 0);
   const sMw = parseFloat(d.solar?.mw ?? 0);
-  st('kpiSolarMw',    sMw.toFixed(1));
-  st('kpiSolarV',     parseFloat(d.solar?.v  ?? 0).toFixed(2));
-  st('kpiSolarMa',    parseFloat(d.solar?.ma ?? 0).toFixed(1));
+  const sV  = parseFloat(d.solar?.v  ?? 0);
+  st('kpiSolarMa',    sMa.toFixed(1));
+  st('kpiSolarV',     sV.toFixed(2));
+  st('kpiSolarPwr',   sMw.toFixed(1) + ' mW');
   st('kpiSolarShare', parseFloat(d.solar_share_pct ?? 0).toFixed(1));
   sb('progSolar', sMw/SOLAR_MAX*100, '#facc15');
 
-  // Wind
-  const wMw = parseFloat(d.wind?.mw ?? 0);
-  st('kpiWindMw',  wMw.toFixed(1));
-  st('kpiWindV',   parseFloat(d.wind?.v     ?? 0).toFixed(2));
-  st('kpiWindMa',  parseFloat(d.wind?.ma    ?? 0).toFixed(1));
-  st('kpiWindRaw', parseFloat(d.wind?.raw_v ?? 0).toFixed(3));
+  // Wind — primary: mA
+  const wMa  = parseFloat(d.wind?.ma    ?? 0);
+  const wMw  = parseFloat(d.wind?.mw    ?? 0);
+  const wV   = parseFloat(d.wind?.v     ?? 0);
+  const wRaw = parseFloat(d.wind?.raw_v ?? 0);
+  st('kpiWindMa',    wMa.toFixed(1));
+  st('kpiWindV',     wV.toFixed(2));
+  st('kpiWindPwr',   wMw.toFixed(1) + ' mW');
+  st('kpiWindRaw',   wRaw.toFixed(3));
   sb('progWind', wMw/WIND_MAX*100, '#c084fc');
 
   // Battery
@@ -317,13 +425,11 @@ function render(d) {
   st('uptimeEl', `Uptime ${d.uptime_s ?? 0}s`);
   st('lastSeen', new Date().toLocaleTimeString());
 
-  // Raw JSON
-  const r = $('rawJson'); if(r) r.textContent = JSON.stringify(d, null, 2);
-
   pushChart(d);
+  pushReading(d);
 }
 
-// ── Reset energy accumulators (writes flag; firmware clears it) ──
+// ── Reset energy accumulators ────────────────────────────────
 async function resetEnergy() {
   const btn = $('resetBtn');
   const msg = $('resetMsg');
@@ -336,7 +442,7 @@ async function resetEnergy() {
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     if (msg) { msg.textContent = '✓ Reset sent — clears on next cycle'; msg.style.color = '#4ade80'; }
-    setTimeout(() => { if(msg) { msg.textContent = ''; } }, 4000);
+    setTimeout(() => { if(msg) msg.textContent = ''; }, 4000);
   } catch(err) {
     if (msg) { msg.textContent = '✗ Failed — check Firebase rules'; msg.style.color = '#f87171'; }
     console.warn('[SEHIN] reset error:', err.message);
