@@ -33,7 +33,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  CHANGE THESE TWO LINES TO YOUR HOTSPOT                 ║
 // ╚══════════════════════════════════════════════════════════╝
-#define WIFI_SSID     "AlanWifi"
+#define WIFI_SSID     "Alan"
 #define WIFI_PASSWORD "alanjoy252005"
 
 // ── Firebase (already set up — do not change) ────────────────

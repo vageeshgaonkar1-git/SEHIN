@@ -60,7 +60,7 @@ Alternatively, open it directly:
 Open `firebase_logger.ino`. Near the top you will see:
 
 ```cpp
-#define WIFI_SSID     "AlanWifi"
+#define WIFI_SSID     "Alan"
 #define WIFI_PASSWORD "alanjoy252005"
 ```
 
@@ -108,7 +108,7 @@ The firmware needs one library: **ArduinoJson 7.x**
 ╚════════════════════════════════╝
 [INA3221] configured
 [ADC] GPIO39 → 11 dB attenuation
-[WiFi] Connecting to AlanWifi......... connected  IP=192.168.x.x
+[WiFi] Connecting to Alan......... connected  IP=192.168.x.x
 
 [SEHIN] Logging every 1 s …
 SOL  5.12V  145.0mA  742.4mW | WIND  4.98V  32.5mA  161.9mW raw=3.021V | BAT  3.960V  -18.4mA discharging

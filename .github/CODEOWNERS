@@ -18,6 +18,11 @@ firmware/bench/servos_ldr/       @AlanJoyV
 firmware/bench/hall_rpm/         @AlanJoyV
 firmware/test/test_rpm_math/     @AlanJoyV
 
+# Member 5 — Hardware Integration & Testing
+firmware/bench/firebase_logger/  @AishwaryGNadiger
+docs/BRINGUP_CHECKLIST.md        @AishwaryGNadiger
+hardware/                        @AishwaryGNadiger
+
 # Member 3 — Cloud, MQTT & UI
 firmware/src/comms/              @vageeshgaonkar1-git
 firmware/src/ui/                 @vageeshgaonkar1-git
