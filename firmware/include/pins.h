@@ -44,5 +44,11 @@
 // ── Switched sensor power (LDR dividers) ────────────────────
 #define PIN_SENS_PWR      23    // HIGH only while sampling LDRs
 
+// ── Wind turbine raw ADC (1:2 resistor divider on GPIO 39) ──
+//    Hardware: turbine W node → 10kΩ → GPIO39 → 10kΩ → GND
+//    Multiply ADC millivolts × 2 to recover actual voltage.
+//    GPIO 39 is ADC1_3, input-only, no pull-up.
+#define PIN_WIND_RAW      39    // ADC1_3 — turbine raw voltage via divider
+
 // ── Reserved / unused ────────────────────────────────────────
 #define PIN_RESERVED_36   36    // was MQ-135; removed from baseline (H8)

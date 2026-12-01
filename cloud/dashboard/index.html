@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>SEHIN — Smart Energy Harvesting IoT Node</title>
+  <title>SEHIN — Energy Dashboard</title>
   <link rel="stylesheet" href="styles.css"/>
-  <script src="vendor/mqtt.min.js"></script>
   <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
@@ -16,7 +15,7 @@
     <div style="display:flex;align-items:center;gap:0.75rem;">
       <div style="width:40px;height:40px;border-radius:50%;
                   background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.3);
-                  display:flex;align-items:center;justify-content:center;font-size:1.25rem;">⚡</div>
+                  display:flex;align-items:center;justify-content:center;font-size:1.3rem;">⚡</div>
       <div>
         <h1 style="font-size:1.1rem;font-weight:800;color:#22d3ee;line-height:1;">SEHIN</h1>
         <p style="font-size:0.65rem;color:#64748b;">Smart Energy Harvesting IoT Node — Live Dashboard</p>
@@ -25,153 +24,117 @@
     <div style="display:flex;align-items:center;gap:0.75rem;font-size:0.7rem;">
       <span id="connPill" class="conn-pill conn-offline">● Connecting…</span>
       <span id="lastSeen" style="color:#64748b;">—</span>
-      <span id="bootCount" style="color:#64748b;">Boot #—</span>
+      <span id="uptimeEl" style="color:#64748b;">Uptime —</span>
     </div>
   </header>
 
-  <!-- ══ KPI ROW: 5 cards ════════════════════════════════════ -->
+  <!-- ══ KPI ROW ═══════════════════════════════════════════ -->
   <div class="grid-5" style="margin-bottom:0.75rem;">
 
-    <!-- SOC card -->
+    <!-- Solar -->
     <div class="card" style="text-align:center;">
-      <div class="card-title">Battery SOC</div>
-      <div class="kpi-val" id="kpiSoc" style="color:#22d3ee;">—</div>
-      <div class="kpi-unit">% · <span id="kpiSocSrc">—</span></div>
-      <div class="prog-bg" style="margin-top:8px;">
-        <div id="progSoc" class="prog-fill" style="width:0%;background:#22d3ee;"></div>
-      </div>
-    </div>
-
-    <!-- Battery voltage -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">Voltage / Current</div>
-      <div class="kpi-val" id="kpiBattV" style="color:#4ade80;">—</div>
-      <div class="kpi-unit">V · <span id="kpiBattI">—</span> mA</div>
-      <div class="kpi-unit" id="kpiBattTemp" style="margin-top:4px;">— °C</div>
-    </div>
-
-    <!-- Solar power -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">Solar Harvest</div>
+      <div class="card-title">☀ Solar Power</div>
       <div class="kpi-val" id="kpiSolarMw" style="color:#facc15;">—</div>
-      <div class="kpi-unit">mW · <span id="kpiSolarV">—</span> V</div>
-      <div class="kpi-unit" style="margin-top:4px;">Share: <span id="kpiSolarShare">—</span>%</div>
-    </div>
-
-    <!-- Wind power -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">Wind Harvest</div>
-      <div class="kpi-val" id="kpiWindMw" style="color:#c084fc;">—</div>
-      <div class="kpi-unit">mW · <span id="kpiWindRpm">—</span> RPM</div>
-      <div class="kpi-unit" style="margin-top:4px;">Share: <span id="kpiWindShare">—</span>%</div>
-    </div>
-
-    <!-- Sleep tier -->
-    <div class="card" style="text-align:center;display:flex;flex-direction:column;
-                              align-items:center;justify-content:center;gap:6px;">
-      <div class="card-title">Sleep Tier</div>
-      <span id="tierBadge" class="tier-badge tier-2">NORMAL</span>
-      <div style="font-size:0.65rem;color:#64748b;">Next wake: <span id="nextWake">—</span> s</div>
-      <div style="font-size:0.65rem;color:#64748b;">Autonomy: <span id="autonomy">—</span> h</div>
-    </div>
-
-  </div>
-
-  <!-- ══ ROW 2: tracker + environment + faults ════════════════ -->
-  <div class="grid-3" style="margin-bottom:0.75rem;">
-
-    <!-- Tracker pose -->
-    <div class="card">
-      <div class="card-title">Dual-Axis Tracker</div>
-      <div style="display:flex;justify-content:space-around;text-align:center;margin-top:8px;">
-        <div>
-          <div style="font-size:1.5rem;font-weight:800;color:#22d3ee;" id="kpiAz">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Azimuth °</div>
-        </div>
-        <div>
-          <div style="font-size:1.5rem;font-weight:800;color:#facc15;" id="kpiEl">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Elevation °</div>
-        </div>
+      <div class="kpi-unit">mW</div>
+      <div class="prog-bg">
+        <div id="progSolar" class="prog-fill" style="width:0%;background:#facc15;"></div>
       </div>
-      <!-- ASCII compass rose -->
-      <svg viewBox="0 0 100 100" style="width:100%;max-width:100px;margin:8px auto;display:block;">
-        <circle cx="50" cy="50" r="45" fill="none" stroke="#1f2d40" stroke-width="2"/>
-        <text x="50" y="14" text-anchor="middle" font-size="10" fill="#64748b">N</text>
-        <text x="50" y="94" text-anchor="middle" font-size="10" fill="#64748b">S</text>
-        <text x="8"  y="54" text-anchor="middle" font-size="10" fill="#64748b">W</text>
-        <text x="93" y="54" text-anchor="middle" font-size="10" fill="#64748b">E</text>
-        <line id="azNeedle" x1="50" y1="50" x2="50" y2="15"
-              stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="50" cy="50" r="3" fill="#22d3ee"/>
-      </svg>
+      <div style="font-size:0.65rem;color:#64748b;margin-top:4px;">
+        <span id="kpiSolarV">—</span> V · <span id="kpiSolarMa">—</span> mA
+      </div>
+      <div style="font-size:0.65rem;color:#facc15;margin-top:2px;">
+        Share: <span id="kpiSolarShare">—</span>%
+      </div>
     </div>
 
-    <!-- Environment -->
-    <div class="card">
-      <div class="card-title">Environment</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
-        <div>
-          <div style="font-size:1.3rem;font-weight:800;color:#facc15;" id="kpiLux">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Lux</div>
-        </div>
-        <div>
-          <div style="font-size:1.3rem;font-weight:800;" id="kpiRain">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Rain</div>
-        </div>
-        <div>
-          <div style="font-size:1.3rem;font-weight:800;color:#22d3ee;" id="kpiEnvTemp">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Temp °C</div>
-        </div>
-        <div>
-          <div style="font-size:1.3rem;font-weight:800;color:#c084fc;" id="kpiHumidity">—</div>
-          <div style="font-size:0.65rem;color:#64748b;">Humidity %</div>
-        </div>
+    <!-- Wind -->
+    <div class="card" style="text-align:center;">
+      <div class="card-title">💨 Wind Power</div>
+      <div class="kpi-val" id="kpiWindMw" style="color:#c084fc;">—</div>
+      <div class="kpi-unit">mW</div>
+      <div class="prog-bg">
+        <div id="progWind" class="prog-fill" style="width:0%;background:#c084fc;"></div>
+      </div>
+      <div style="font-size:0.65rem;color:#64748b;margin-top:4px;">
+        <span id="kpiWindV">—</span> V · <span id="kpiWindMa">—</span> mA
+      </div>
+      <div style="font-size:0.65rem;color:#c084fc;margin-top:2px;">
+        Raw turbine: <span id="kpiWindRaw">—</span> V
+      </div>
+    </div>
+
+    <!-- Battery -->
+    <div class="card" style="text-align:center;">
+      <div class="card-title">🔋 Battery</div>
+      <div class="kpi-val" id="kpiBattV" style="color:#4ade80;">—</div>
+      <div class="kpi-unit">V</div>
+      <div class="prog-bg">
+        <div id="progBatt" class="prog-fill" style="width:0%;background:#4ade80;"></div>
+      </div>
+      <div style="font-size:0.65rem;margin-top:4px;">
+        <span id="kpiBattMa" style="font-weight:700;">—</span> mA
+      </div>
+      <div style="margin-top:4px;">
+        <span id="battStateBadge" class="tier-badge tier-2">idle</span>
+      </div>
+    </div>
+
+    <!-- Energy totals -->
+    <div class="card" style="text-align:center;">
+      <div class="card-title">⚡ Energy Harvested</div>
+      <div style="margin-top:6px;">
+        <div style="font-size:1.3rem;font-weight:800;color:#facc15;" id="kpiSolarMwh">—</div>
+        <div style="font-size:0.65rem;color:#64748b;">Solar mWh</div>
       </div>
       <div style="margin-top:8px;">
-        <div style="font-size:0.65rem;color:#64748b;">Pressure</div>
-        <div style="font-weight:700;" id="kpiPressure">— hPa</div>
+        <div style="font-size:1.3rem;font-weight:800;color:#c084fc;" id="kpiWindMwh">—</div>
+        <div style="font-size:0.65rem;color:#64748b;">Wind mWh</div>
       </div>
     </div>
 
-    <!-- Faults & wake info -->
-    <div class="card">
-      <div class="card-title">Faults & Node Info</div>
-      <div id="faultArea" style="min-height:40px;margin-top:4px;">
-        <span style="color:#64748b;font-size:0.7rem;">No faults</span>
+    <!-- Load & shares -->
+    <div class="card" style="text-align:center;">
+      <div class="card-title">📊 Load / Shares</div>
+      <div class="kpi-val" id="kpiLoadMw" style="color:#22d3ee;">—</div>
+      <div class="kpi-unit">mW load</div>
+      <div style="margin-top:8px;font-size:0.7rem;color:#64748b;">
+        <div>☀ <span id="shareBar" style="font-weight:700;color:#facc15;">—</span>%
+             💨 <span id="shareWindBar" style="font-weight:700;color:#c084fc;">—</span>%</div>
       </div>
-      <div style="margin-top:12px;font-size:0.7rem;color:#64748b;line-height:2;">
-        <div>Wake: <strong id="infoWake">—</strong></div>
-        <div>FW:   <strong id="infoFw">—</strong></div>
-        <div>Active: <strong id="infoActive">—</strong> ms</div>
-        <div>Load: <strong id="infoLoad">—</strong> mW</div>
+      <div style="margin-top:6px;font-size:0.65rem;color:#64748b;">
+        Seq# <span id="kpiSeq">—</span>
       </div>
     </div>
 
   </div>
 
-  <!-- ══ ROW 3: charts ════════════════════════════════════════ -->
+  <!-- ══ CHARTS ══════════════════════════════════════════════ -->
   <div class="grid-2" style="margin-bottom:0.75rem;">
 
-    <!-- Power chart -->
     <div class="card">
-      <div class="card-title">Live Power Stream (mW)</div>
+      <div class="card-title">Live Power Stream (mW) — last 60 s</div>
       <div class="chart-wrap">
         <canvas id="chartPower"></canvas>
       </div>
     </div>
 
-    <!-- SOC chart -->
     <div class="card">
-      <div class="card-title">SOC % · Battery Voltage V</div>
+      <div class="card-title">Battery Voltage (V) — last 60 s</div>
       <div class="chart-wrap">
-        <canvas id="chartSoc"></canvas>
+        <canvas id="chartBatt"></canvas>
       </div>
     </div>
 
   </div>
 
-</div><!-- /container -->
+  <!-- ══ RAW JSON ═══════════════════════════════════════════ -->
+  <div class="card" style="margin-bottom:0.75rem;">
+    <div class="card-title">Last Firebase Payload</div>
+    <pre id="rawJson" style="font-size:0.65rem;color:#64748b;
+         overflow-x:auto;white-space:pre-wrap;margin-top:4px;">waiting…</pre>
+  </div>
 
+</div><!-- /container -->
 <script src="app.js"></script>
 </body>
 </html>

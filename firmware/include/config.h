@@ -233,4 +233,4 @@
 #endif
 
 // ── RTC magic for state validation ───────────────────────────
-#define RTC_MAGIC            0x5EH1042UL
+#define RTC_MAGIC            0xABCD1234UL

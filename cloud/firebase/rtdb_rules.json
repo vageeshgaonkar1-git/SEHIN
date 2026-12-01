@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "sehin": {
+      "node01": {
+        "live": {
+          ".read":  true,
+          ".write": true
+        },
+        "log": {
+          ".read":  true,
+          ".write": true
+        }
+      }
+    }
+  }
+}
