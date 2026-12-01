@@ -9,12 +9,10 @@
 
 ## Team
 
-| Member | Role |
-|--------|------|
-| Narendra Babu M | Power & BMS — INA3221 driver, SOC model, tier policy, thermal guard |
-| Alan Joy V | Harvesting & Sensors — dual-axis tracker, Hall RPM, BH1750, raindrop |
-| Vageesh Vishwanath Gaonkar | Cloud, MQTT & UI — Wi-Fi/TLS/Firebase, MQTT client, dashboard, OLED |
-| Aishwary G Nadiger | Hardware Integration & Testing — wiring, bring-up sketches, Firebase logger, field testing |
+- Narendra Babu M
+- Alan Joy V
+- Vageesh Vishwanath Gaonkar
+- Aishwary G Nadiger
 
 ---
 
