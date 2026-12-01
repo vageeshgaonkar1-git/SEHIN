@@ -108,12 +108,19 @@
     <!-- Solar -->
     <div class="card" style="text-align:center;">
       <div class="card-title">☀ Solar</div>
-      <div class="kpi" id="kpiSolarMa" style="color:#facc15;">—</div>
-      <div class="kpi-sub">mA</div>
-      <div style="font-size:.75rem;color:#94a3b8;margin-top:5px;">
-        <span id="kpiSolarV">—</span> V
+      <!-- mA and V side by side, same size -->
+      <div style="display:flex;justify-content:center;align-items:baseline;gap:.5rem;margin-top:4px;">
+        <div>
+          <div class="kpi" id="kpiSolarMa" style="color:#facc15;font-size:1.5rem;">—</div>
+          <div class="kpi-sub">mA</div>
+        </div>
+        <div style="color:#475569;font-size:1.3rem;line-height:1;padding-bottom:2px;">·</div>
+        <div>
+          <div class="kpi" id="kpiSolarV" style="color:#fde68a;font-size:1.5rem;">—</div>
+          <div class="kpi-sub">V</div>
+        </div>
       </div>
-      <div class="kpi-pwr" id="kpiSolarPwr" style="color:#facc15;">— mW</div>
+      <div class="kpi-pwr" id="kpiSolarPwr" style="color:#facc15;margin-top:6px;">— mW</div>
       <div class="pb"><div id="progSolar" class="pf" style="width:0%;background:#facc15;"></div></div>
       <div style="font-size:.65rem;color:#facc15;margin-top:4px;">
         Share: <span id="kpiSolarShare">—</span>%
@@ -123,12 +130,19 @@
     <!-- Wind -->
     <div class="card" style="text-align:center;">
       <div class="card-title">💨 Wind</div>
-      <div class="kpi" id="kpiWindMa" style="color:#c084fc;">—</div>
-      <div class="kpi-sub">mA</div>
-      <div style="font-size:.75rem;color:#94a3b8;margin-top:5px;">
-        <span id="kpiWindV">—</span> V
+      <!-- mA and V side by side, same size -->
+      <div style="display:flex;justify-content:center;align-items:baseline;gap:.5rem;margin-top:4px;">
+        <div>
+          <div class="kpi" id="kpiWindMa" style="color:#c084fc;font-size:1.5rem;">—</div>
+          <div class="kpi-sub">mA</div>
+        </div>
+        <div style="color:#475569;font-size:1.3rem;line-height:1;padding-bottom:2px;">·</div>
+        <div>
+          <div class="kpi" id="kpiWindV" style="color:#e9d5ff;font-size:1.5rem;">—</div>
+          <div class="kpi-sub">V</div>
+        </div>
       </div>
-      <div class="kpi-pwr" id="kpiWindPwr" style="color:#c084fc;">— mW</div>
+      <div class="kpi-pwr" id="kpiWindPwr" style="color:#c084fc;margin-top:6px;">— mW</div>
       <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
       <div style="font-size:.65rem;color:#c084fc;margin-top:4px;">
         Turbine: <span id="kpiWindRaw">—</span> V
@@ -456,12 +470,12 @@ let g_last = 0;
 setInterval(() => {
   if(!g_last) return;
   const p = $('connPill'); if(!p) return;
-  if(Date.now()-g_last > 5000 && p.classList.contains('p-live')) {
+  if(Date.now()-g_last > 35000 && p.classList.contains('p-live')) {
     p.textContent = '⚠ Stale'; p.className = 'pill p-stale';
   }
-}, 2000);
+}, 5000);
 
-// ── Poll Firebase every 1 s ──────────────────────────────────
+// ── Poll Firebase every 10 s (matches firmware push interval) ─
 async function poll() {
   const p = $('connPill');
   try {
@@ -477,7 +491,7 @@ async function poll() {
     console.warn('[SEHIN]', err.message);
   }
 }
-setInterval(poll, 1000);
+setInterval(poll, 10000);
 poll();
 </script>
 </body>
