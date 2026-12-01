@@ -1,30 +1,24 @@
 // ============================================================
 //  SEHIN — firebase_logger.ino
+//  Single-file firmware. Flash this, open index.html, done.
 //
-//  Hardware (as wired by teammate):
-//    INA3221  I2C 0x40  SDA=21  SCL=22
-//      Ch1 → Solar   (CN3791 input side)
-//      Ch2 → Wind    (TP4056 input side)
-//      Ch3 → Battery (shunt in-line, + = charging)
-//    GPIO 39 → wind turbine raw voltage via 1:2 resistor divider
+//  HARDWARE (do NOT change wiring):
+//    INA3221  → SDA=GPIO21  SCL=GPIO22  (I2C address 0x40)
+//      Channel 1 → Solar  (CN3791 input)
+//      Channel 2 → Wind   (TP4056 input)
+//      Channel 3 → Battery (shunt in-line, + = charging)
+//    GPIO 39  → Wind turbine raw voltage via 1:2 resistor divider
 //
-//  What this sketch does every second:
-//    1. Read INA3221 Ch1/Ch2/Ch3 (bus voltage + shunt current)
-//    2. Read GPIO 39 ADC (16-sample avg, × 2 for actual turbine V)
-//    3. Accumulate mWh totals for solar & wind
-//    4. Connect to Wi-Fi (AlanWifi) if not connected
-//    5. HTTP PUT the full JSON payload to Firebase RTDB
+//  WHAT THIS DOES EVERY SECOND:
+//    Reads all channels → builds JSON → pushes to Firebase RTDB
+//    Dashboard (index.html) polls Firebase and shows live charts
 //
-//  Firebase path:
-//    sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app
-//    /sehin/node01/live.json   ← always-latest snapshot
-//    /sehin/node01/log/<ms>.json  ← append-style history (optional)
+//  ONE THING TO CHANGE BEFORE FLASHING:
+//    Set WIFI_SSID and WIFI_PASSWORD below to your hotspot
 //
-//  Required Arduino libraries (install via Library Manager):
-//    - ArduinoJson  ≥ 7.x   (bblanchon/ArduinoJson)
-//
-//  Board: ESP32 Dev Module
-//  Upload speed: 115200
+//  LIBRARY NEEDED (Arduino IDE → Tools → Manage Libraries):
+//    ArduinoJson  by Benoit Blanchon  version 7.x
+//    (WiFi and HTTPClient are built into the ESP32 board package)
 // ============================================================
 
 #include <Arduino.h>
@@ -33,23 +27,27 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// ── Wi-Fi ────────────────────────────────────────────────────
+// ╔══════════════════════════════════════════════════════════╗
+// ║  CHANGE THESE TWO LINES TO YOUR HOTSPOT                 ║
+// ╚══════════════════════════════════════════════════════════╝
 #define WIFI_SSID     "AlanWifi"
 #define WIFI_PASSWORD "alanjoy252005"
 
-// ── Firebase RTDB ────────────────────────────────────────────
-#define FB_HOST   "sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app"
-#define FB_LIVE   "/sehin/node01/live.json"
-#define FB_LOG    "/sehin/node01/log"       // log/<timestamp_ms>.json
+// ── Firebase (already set up — do not change) ────────────────
+#define FB_HOST  "sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app"
+#define FB_LIVE  "/sehin/node01/live.json"
+#define FB_LOG   "/sehin/node01/log"
 
-// ── Hardware pins (match teammate's wiring exactly) ──────────
+// ── Hardware pins (match your team's wiring exactly) ─────────
 #define PIN_SDA       21
 #define PIN_SCL       22
 #define INA_ADDR      0x40
-#define WIND_ADC_PIN  39   // GPIO39, ADC1_3 — turbine W node via 1:2 divider
+#define WIND_ADC_PIN  39   // turbine voltage via 1:2 divider
 
-// ── INA3221 register helpers ─────────────────────────────────
-uint16_t inaReadReg(uint8_t reg) {
+// ═════════════════════════════════════════════════════════════
+//  INA3221 helpers
+// ═════════════════════════════════════════════════════════════
+uint16_t inaReg(uint8_t reg) {
     Wire.beginTransmission(INA_ADDR);
     Wire.write(reg);
     Wire.endTransmission(false);
@@ -59,218 +57,201 @@ uint16_t inaReadReg(uint8_t reg) {
     return v;
 }
 
-// Bus voltage (V) for channel 1-3
-// Bus-voltage register bits 15:3, LSB = 8 mV
+// Bus voltage in V  (register bits 15:3, LSB = 8 mV)
 float busV(int ch) {
-    int16_t raw = (int16_t)inaReadReg(0x02 + (ch - 1) * 2) >> 3;
+    int16_t raw = (int16_t)inaReg(0x02 + (ch - 1) * 2) >> 3;
     return raw * 0.008f;
 }
 
-// Shunt current (mA) for channel 1-3
-// Shunt-voltage register bits 15:3, LSB = 40 µV
-// Shunt resistor = 0.1 Ω  → I(mA) = V_shunt(µV) / (R × 1000)
-//                           = raw × 40µV / (0.1 × 1000) = raw × 0.4 mA
+// Shunt current in mA  (0.1 Ω shunt, LSB = 40 µV → 0.4 mA)
 float shuntMa(int ch) {
-    int16_t raw = (int16_t)inaReadReg(0x01 + (ch - 1) * 2) >> 3;
+    int16_t raw = (int16_t)inaReg(0x01 + (ch - 1) * 2) >> 3;
     return raw * 0.4f;
 }
 
-// Wind turbine raw voltage at the divider node
-// 16-sample average of ADC millivolts, then × 2 to undo the 1:2 divider
+// Wind turbine raw voltage:  16-sample ADC avg × 2 (undo 1:2 divider)
 float windRawV() {
     uint32_t sum = 0;
     for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(WIND_ADC_PIN);
-    return (sum / 16.0f) * 2.0f / 1000.0f;   // → volts
+    return (sum / 16.0f) * 2.0f / 1000.0f;
 }
 
-// ── Accumulators ─────────────────────────────────────────────
-float g_solar_mWh = 0.0f;
-float g_wind_mWh  = 0.0f;
-unsigned long g_lastMs = 0;
-uint32_t g_logSeq = 0;
+// ═════════════════════════════════════════════════════════════
+//  State
+// ═════════════════════════════════════════════════════════════
+float         g_solar_mWh = 0, g_wind_mWh = 0;
+unsigned long g_lastMs    = 0;
+uint32_t      g_seq       = 0;
 
-// ── Wi-Fi connect (non-blocking retry) ───────────────────────
+// ═════════════════════════════════════════════════════════════
+//  Wi-Fi — connects once, reconnects silently if dropped
+// ═════════════════════════════════════════════════════════════
 void ensureWifi() {
     if (WiFi.status() == WL_CONNECTED) return;
-    Serial.print("[WiFi] Connecting to " WIFI_SSID);
+    Serial.printf("\n[WiFi] Connecting to %s", WIFI_SSID);
     WiFi.mode(WIFI_STA);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    uint32_t t = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t < 10000) {
-        delay(250);
-        Serial.print(".");
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) {
+        delay(300); Serial.print(".");
     }
-    if (WiFi.status() == WL_CONNECTED) {
-        Serial.printf(" OK  IP=%s\n", WiFi.localIP().toString().c_str());
-    } else {
-        Serial.println(" TIMEOUT — will retry next cycle");
-    }
+    if (WiFi.status() == WL_CONNECTED)
+        Serial.printf(" connected  IP=%s\n", WiFi.localIP().toString().c_str());
+    else
+        Serial.println(" TIMEOUT — will retry next second");
 }
 
-// ── Build JSON payload ────────────────────────────────────────
-size_t buildJson(char* buf, size_t len,
+// ═════════════════════════════════════════════════════════════
+//  JSON builder  → fills a 512-byte buffer, returns used length
+// ═════════════════════════════════════════════════════════════
+size_t buildJson(char* buf, size_t bufLen,
                  float sV, float sI, float sP,
-                 float wV, float wI, float wP,
-                 float wRaw,
-                 float bV, float bI,
-                 const char* bState,
-                 float sMwh, float wMwh,
-                 uint32_t uptimeS) {
+                 float wV, float wI, float wP, float wRaw,
+                 float bV, float bI, const char* bState,
+                 float sMwh, float wMwh, uint32_t uptime) {
+
     StaticJsonDocument<512> doc;
+    doc["uptime_s"] = uptime;
+    doc["seq"]      = g_seq;
 
-    // Timestamps
-    doc["uptime_s"]   = uptimeS;
-    doc["seq"]        = g_logSeq;
-
-    // Solar channel
     JsonObject solar = doc.createNestedObject("solar");
     solar["v"]  = serialized(String(sV, 2));
     solar["ma"] = serialized(String(sI, 1));
     solar["mw"] = serialized(String(sP, 1));
 
-    // Wind channel (INA3221)
     JsonObject wind = doc.createNestedObject("wind");
     wind["v"]     = serialized(String(wV, 2));
     wind["ma"]    = serialized(String(wI, 1));
     wind["mw"]    = serialized(String(wP, 1));
-    wind["raw_v"] = serialized(String(wRaw, 3));  // ADC-measured turbine voltage
+    wind["raw_v"] = serialized(String(wRaw, 3));
 
-    // Battery channel
     JsonObject batt = doc.createNestedObject("battery");
     batt["v"]     = serialized(String(bV, 3));
-    batt["ma"]    = serialized(String(bI, 1));   // + charging, – discharging
+    batt["ma"]    = serialized(String(bI, 1));
     batt["state"] = bState;
 
-    // Source shares (guard divide-by-zero)
-    float total_mw = sP + wP;
-    doc["solar_share_pct"] = (total_mw > 0.1f)
-        ? serialized(String(100.0f * sP / total_mw, 1))
-        : serialized(String(0.0f, 1));
-    doc["wind_share_pct"]  = (total_mw > 0.1f)
-        ? serialized(String(100.0f * wP / total_mw, 1))
-        : serialized(String(0.0f, 1));
+    float total = sP + wP;
+    doc["solar_share_pct"] = serialized(String(total > 0.1f ? 100.f*sP/total : 0.f, 1));
+    doc["wind_share_pct"]  = serialized(String(total > 0.1f ? 100.f*wP/total : 0.f, 1));
 
-    // Energy accumulators
     doc["solar_mwh"] = serialized(String(sMwh, 4));
     doc["wind_mwh"]  = serialized(String(wMwh, 4));
 
-    // Load estimate: η_solar × solar + wind - |batt_power|
     float load = 0.85f * sP + wP - fabsf(bI * bV);
-    doc["load_mw"] = serialized(String(load > 0 ? load : 0.0f, 1));
+    doc["load_mw"] = serialized(String(load > 0 ? load : 0.f, 1));
 
-    return serializeJson(doc, buf, len);
+    return serializeJson(doc, buf, bufLen);
 }
 
-// ── POST to Firebase ─────────────────────────────────────────
-// PUT /live.json  → overwrites the live snapshot
-// PUT /log/<ms>.json → appends a timestamped entry
-void firebasePost(const char* jsonBuf, size_t jsonLen) {
+// ═════════════════════════════════════════════════════════════
+//  Firebase PUT  (live snapshot + history entry)
+// ═════════════════════════════════════════════════════════════
+void fbPut(const char* json, size_t len) {
     if (WiFi.status() != WL_CONNECTED) return;
 
     HTTPClient http;
     char url[256];
 
-    // ── 1. Update live snapshot (PUT) ────────────────────────
+    // 1. Overwrite live snapshot
     snprintf(url, sizeof(url), "https://%s%s", FB_HOST, FB_LIVE);
     http.begin(url);
     http.addHeader("Content-Type", "application/json");
-    int code = http.PUT(String(jsonBuf));
-    if (code > 0) {
-        Serial.printf("[FB] live PUT %d  (%d B)\n", code, (int)jsonLen);
-    } else {
-        Serial.printf("[FB] live PUT error: %s\n", http.errorToString(code).c_str());
-    }
+    int code = http.PUT(String(json));
+    Serial.printf("[FB] live PUT %d  (%d B)\n", code, (int)len);
     http.end();
 
-    // ── 2. Append to history log (PUT with timestamp key) ────
-    // Using millis() as the key gives a cheap monotonic ordering.
-    // Replace with NTP epoch if real-time ordering matters.
+    // 2. Append timestamped history entry
     snprintf(url, sizeof(url), "https://%s%s/%lu.json",
              FB_HOST, FB_LOG, (unsigned long)millis());
     http.begin(url);
     http.addHeader("Content-Type", "application/json");
-    code = http.PUT(String(jsonBuf));
-    if (code > 0) {
-        Serial.printf("[FB] log  PUT %d\n", code);
-    } else {
-        Serial.printf("[FB] log  PUT error: %s\n", http.errorToString(code).c_str());
-    }
+    code = http.PUT(String(json));
+    Serial.printf("[FB] log  PUT %d\n", code);
     http.end();
 }
 
-// ─────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════
+//  setup
+// ═════════════════════════════════════════════════════════════
 void setup() {
     Serial.begin(115200);
     delay(500);
-    Serial.println("\n=== SEHIN Firebase Logger ===");
+    Serial.println("\n╔════════════════════════════════╗");
+    Serial.println("║   SEHIN  Firebase Logger       ║");
+    Serial.println("╚════════════════════════════════╝");
 
+    // I2C
     Wire.begin(PIN_SDA, PIN_SCL);
     Wire.setClock(100000);
 
-    // INA3221: reset then configure
-    // Config: all 3 channels on, 4× averaging, 1.1 ms conv time, continuous
+    // INA3221 — reset then configure (all 3 ch, 4× avg, continuous)
     Wire.beginTransmission(INA_ADDR);
-    Wire.write(0x00); Wire.write(0x80); Wire.write(0x00); // reset
+    Wire.write(0x00); Wire.write(0x80); Wire.write(0x00);  // soft reset
     Wire.endTransmission();
     delay(5);
     Wire.beginTransmission(INA_ADDR);
-    Wire.write(0x00); Wire.write(0x71); Wire.write(0x27); // config
+    Wire.write(0x00); Wire.write(0x71); Wire.write(0x27);  // config
     Wire.endTransmission();
-    Serial.println("[INA3221] Configured");
+    Serial.println("[INA3221] configured");
 
-    // ADC for wind turbine pin
+    // ADC
     analogSetPinAttenuation(WIND_ADC_PIN, ADC_11db);
-    Serial.printf("[ADC] GPIO%d set to 11dB\n", WIND_ADC_PIN);
+    Serial.printf("[ADC] GPIO%d → 11 dB attenuation\n", WIND_ADC_PIN);
 
+    // Wi-Fi
     ensureWifi();
 
     g_lastMs = millis();
-    Serial.println("[SEHIN] Logging every 1 s to Firebase...\n");
-    Serial.println("SOL(V/mA/mW) | WIND(V/mA/mW/rawV) | BAT(V/mA/state) | E(sol/wind mWh)");
+    Serial.println("\n[SEHIN] Logging every 1 s …");
+    Serial.println("─────────────────────────────────────────────────────────────────");
+    Serial.println("SOL(V / mA / mW)   WIND(V / mA / mW / rawV)   BAT(V / mA / state)");
+    Serial.println("─────────────────────────────────────────────────────────────────");
 }
 
+// ═════════════════════════════════════════════════════════════
+//  loop  — runs every ~1 s
+// ═════════════════════════════════════════════════════════════
 void loop() {
+    unsigned long loopStart = millis();
+
     // ── Read INA3221 ──────────────────────────────────────────
-    float sV = busV(1),   sI = shuntMa(1),  sP = sV * sI;
-    float wV = busV(2),   wI = shuntMa(2),  wP = wV * wI;
-    float bV = busV(3),   bI = -shuntMa(3); // flip sign: + = charging
+    float sV = busV(1),  sI = shuntMa(1),  sP = sV * sI;
+    float wV = busV(2),  wI = shuntMa(2),  wP = wV * wI;
+    float bV = busV(3),  bI = -shuntMa(3); // negative of raw → + = charging
 
     // ── Read wind ADC ─────────────────────────────────────────
     float wRaw = windRawV();
 
-    // ── Clamp noise on source channels ───────────────────────
-    if (sI < 0) sI = 0;
-    if (sP < 0) sP = 0;
-    if (wI < 0) wI = 0;
-    if (wP < 0) wP = 0;
+    // ── Clamp noise on harvest channels ──────────────────────
+    if (sI < 0) { sI = 0; sP = 0; }
+    if (wI < 0) { wI = 0; wP = 0; }
 
-    // ── Accumulate energy ─────────────────────────────────────
+    // ── Accumulate mWh ───────────────────────────────────────
     unsigned long now = millis();
     float dtH = (now - g_lastMs) / 3600000.0f;
-    g_lastMs = now;
+    g_lastMs  = now;
     if (sP > 0) g_solar_mWh += sP * dtH;
     if (wP > 0) g_wind_mWh  += wP * dtH;
 
-    // ── Determine battery state ───────────────────────────────
+    // ── Battery state ─────────────────────────────────────────
     const char* bState = "idle";
     if      (bI >  5.0f) bState = "charging";
     else if (bI < -5.0f) bState = "discharging";
 
     uint32_t uptimeS = now / 1000;
 
-    // ── Serial log (same format as teammate's sketch) ─────────
+    // ── Serial output (identical format to teammate's sketch) ─
     Serial.printf(
-        "SOL %.2fV %.1fmA %.1fmW | "
-        "WIND %.2fV %.1fmA %.1fmW (raw %.3fV) | "
-        "BAT %.3fV %.1fmA %s | "
-        "E: sol=%.4f wind=%.4f mWh\n",
+        "SOL %5.2fV %6.1fmA %6.1fmW | "
+        "WIND %5.2fV %5.1fmA %5.1fmW raw=%5.3fV | "
+        "BAT %6.3fV %7.1fmA %-12s | "
+        "E sol=%7.4f wind=%7.4f mWh\n",
         sV, sI, sP,
         wV, wI, wP, wRaw,
         bV, bI, bState,
-        g_solar_mWh, g_wind_mWh
-    );
+        g_solar_mWh, g_wind_mWh);
 
-    // ── Build JSON ────────────────────────────────────────────
+    // ── Build JSON & push to Firebase ────────────────────────
     char jsonBuf[512];
     size_t jsonLen = buildJson(jsonBuf, sizeof(jsonBuf),
                                sV, sI, sP,
@@ -278,14 +259,12 @@ void loop() {
                                bV, bI, bState,
                                g_solar_mWh, g_wind_mWh,
                                uptimeS);
-
-    // ── Ensure Wi-Fi alive then push ──────────────────────────
     ensureWifi();
-    firebasePost(jsonBuf, jsonLen);
+    fbPut(jsonBuf, jsonLen);
 
-    g_logSeq++;
+    g_seq++;
 
-    // ── Wait remainder of 1 s ─────────────────────────────────
-    uint32_t elapsed = millis() - now;
+    // ── Keep the loop period to exactly 1 s ──────────────────
+    uint32_t elapsed = millis() - loopStart;
     if (elapsed < 1000) delay(1000 - elapsed);
 }
