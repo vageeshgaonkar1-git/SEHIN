@@ -9,10 +9,10 @@
 
 ## Team
 
-- Narendra Babu M
-- Alan Joy V
-- Vageesh Vishwanath Gaonkar
 - Aishwary G Nadiger
+- Alan Joy V
+- Narendra Babu M
+- Vageesh Vishwanath Gaonkar
 
 ---
 
@@ -244,4 +244,4 @@ SEHIN/
 
 ## License
 
-MIT © 2025 Narendra Babu M · Alan Joy V · Vageesh Vishwanath Gaonkar · Aishwary G Nadiger
+MIT © 2025 Aishwary G Nadiger · Alan Joy V · Narendra Babu M · Vageesh Vishwanath Gaonkar
