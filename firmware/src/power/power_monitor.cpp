@@ -3,9 +3,11 @@
 // ============================================================
 
 #include "power_monitor.h"
+#include <Arduino.h>
 #include <Wire.h>
 #include "../../include/pins.h"
 #include "../../include/config.h"
+#include "../../lib/core_logic/soc_model.h"
 
 // INA3221 register map
 #define INA3221_REG_CONFIG      0x00
@@ -40,6 +42,7 @@ bool PowerMonitor::begin() {
     writeReg(INA3221_REG_CONFIG, INA3221_CONFIG_RESET);
     delay(5);
     writeReg(INA3221_REG_CONFIG, INA3221_CONFIG_DEFAULT);
+    analogSetPinAttenuation(PIN_WIND_RAW, ADC_11db);
     _ready = true;
     Serial.println("[INA3221] Ready");
     return true;
@@ -98,8 +101,15 @@ PowerSnapshot PowerMonitor::readAll() {
 
     // Ch3 — Battery (signed: + charging, – discharging)
     s.batt.voltage_v   = channelBusV(3);
-    s.batt.current_ma  = channelCurrentMa(3);
+    s.batt.current_ma  = static_cast<float>(BATT_CURRENT_SIGN) * channelCurrentMa(3);
     s.batt.power_mw    = s.batt.voltage_v * s.batt.current_ma;
+
+    // Raw wind turbine voltage on GPIO 35 (3:1 resistor divider)
+    uint32_t raw_mv_sum = 0;
+    for (int i = 0; i < 16; i++) {
+        raw_mv_sum += analogReadMilliVolts(PIN_WIND_RAW);
+    }
+    s.wind_raw_v = (raw_mv_sum / 16.0f) * WIND_DIVIDER_RATIO / 1000.0f;
 
     // Source shares
     float total_mw = s.solar.power_mw + s.wind.power_mw;
@@ -111,10 +121,9 @@ PowerSnapshot PowerMonitor::readAll() {
         s.wind_share_pct  = 0.0f;
     }
 
-    // Load estimate (clamped ≥ 0)
-    float load = 0.85f * s.solar.power_mw + s.wind.power_mw
-                 - fabsf(s.batt.current_ma) * s.batt.voltage_v;
-    s.load_mw = load > 0 ? load : 0;
+    // Load estimate (signed battery power, clamped ≥ 0)
+    s.load_mw = SocModel::computeLoadMw(s.solar.power_mw, s.wind.power_mw,
+                                        s.batt.voltage_v, s.batt.current_ma);
 
     return s;
 }

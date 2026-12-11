@@ -22,6 +22,12 @@ public:
     // Updates faults in-place and drives load-rail off if needed.
     void evaluate(const PowerSnapshot& snap, float temp_c, FaultFlags& faults);
 
+    // Restore latched fault states from RTC memory after deep-sleep wake.
+    void restore(bool over_temp, bool hibernating) {
+        _over_temp   = over_temp;
+        _hibernating = hibernating;
+    }
+
     // Returns true when fault is active (over-temp or cutoff)
     bool isHibernating() const { return _hibernating; }
     bool isOverTemp()    const { return _over_temp; }

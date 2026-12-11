@@ -75,11 +75,14 @@ struct PowerChannel {
 
 // ── Full power snapshot (all three INA3221 channels) ─────────
 struct PowerSnapshot {
-    PowerChannel solar;   // Ch1: at CN3791 input
-    PowerChannel wind;    // Ch2: at TP4056 input
+    PowerChannel solar;   // Ch1: solar input
+    PowerChannel wind;    // Ch2: wind boost output
     PowerChannel batt;    // Ch3: battery (+ = charging)
+    float wind_raw_v      = 0.0f;  // GPIO 35 raw turbine voltage (3:1 divider)
     float solar_share_pct = 0.0f;
     float wind_share_pct  = 0.0f;
+    float solar_mwh       = 0.0f;
+    float wind_mwh        = 0.0f;
     float load_mw         = 0.0f;
 };
 
@@ -110,13 +113,14 @@ struct BattSnapshot {
     SleepTier tier        = SleepTier::NORMAL;
 };
 
-// ── Full telemetry packet (serialised to JSON in mqtt_client) ─
+// ── Full telemetry packet (serialised to JSON in comms) ──────
 struct TelemetryPacket {
-    uint8_t  schema_version = 1;
+    uint8_t  schema_version = 2;
     char     node_id[16]    = "node01";
-    char     fw_version[16] = "0.2.0";
+    char     fw_version[16] = "0.3.0";
     char     wake_reason[16]= "TIMER";
     uint32_t boot_count     = 0;
+    uint32_t uptime_s       = 0;
     uint32_t active_ms      = 0;
     uint32_t next_wake_s    = 300;
 

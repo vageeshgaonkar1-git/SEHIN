@@ -56,6 +56,23 @@ void SocModel::init(float voltage_v, float capacity_mah) {
     _src          = SocSrc::OCV;
 }
 
+// ── restore ──────────────────────────────────────────────────
+void SocModel::restore(float soc_pct, float coulomb_mah, SocSrc src, float capacity_mah) {
+    _capacity_mah = capacity_mah > 0 ? capacity_mah : BATT_CAPACITY_MAH;
+    _soc_pct      = clampf(soc_pct, 0.0f, 100.0f);
+    _coulomb_mah  = clampf(coulomb_mah, 0.0f, _capacity_mah);
+    _src          = src;
+}
+
+// ── computeLoadMw ────────────────────────────────────────────
+float SocModel::computeLoadMw(float solar_mw, float wind_mw,
+                              float batt_v, float batt_ma) {
+    // batt_ma > 0 means charging (energy leaving bus into cell);
+    // batt_ma < 0 means discharging (cell supplying energy to bus).
+    float load = 0.85f * solar_mw + wind_mw - (batt_ma * batt_v);
+    return load > 0.0f ? load : 0.0f;
+}
+
 // ── integrateActive ──────────────────────────────────────────
 void SocModel::integrateActive(float i_ma, float dt_s) {
     if (dt_s <= 0.0f) return;

@@ -54,7 +54,7 @@
 ## System Architecture
 
 <p align="center">
-  <img src="./assets/circuit_diagram.png" alt="Stage 1 Solar + Wind Charger Circuit Diagram with INA3221 Monitor" width="84%"/>
+  <img src="./assets/hero_node.jpg" alt="SEHIN Hybrid Solar + VAWT IoT Node Hardware Concept" width="84%"/>
 </p>
 
 ```mermaid
@@ -87,7 +87,7 @@ flowchart LR
 | :--- | :--- | :--- | :---: |
 | **Power Monitor** | `INA3221` 3-Channel High-Side Monitor | `I2C 0x40` (`GPIO 21/22`) | ✅ Stage 1 Built |
 | **Solar Path** | `2 × 5 V` Panels (Parallel) + `1N5819` | `INA3221 Ch1` | ✅ Stage 1 Built |
-| **Wind Path** | Stationary `VAWT` + `1N5819` + `470 µF` + `5.1 V` Zener + `MT3608` | `INA3221 Ch2` + `GPIO 39` | ✅ Stage 1 Built |
+| **Wind Path** | Stationary `VAWT` + `1N5819` + `470 µF` + `5.1 V` Zener + `MT3608` | `INA3221 Ch2` + `GPIO 35` | ✅ Stage 1 Built |
 | **Storage & BMS** | `18650` Li-ion + `TP4056` (`DW01A`) | `INA3221 Ch3` | ✅ Stage 1 Built |
 | **Solar Tracker** | `4 × LM393 LDR` (`AO`) + `2 × MG90S` Servos | `GPIO 32–35` / `GPIO 18–19` | 🔜 Stage 2 |
 | **Load Switch** | `FR120N` / High-Side Switch (`AO3401A`) | `GPIO 25` (`HIGH = ON`) | 🔜 Stage 2 |

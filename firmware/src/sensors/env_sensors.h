@@ -11,6 +11,14 @@ class EnvSensors {
 public:
     bool begin();
 
+    // Restore rain debounce state from RTC memory after deep-sleep wake.
+    void restore(bool rain_prev, uint8_t dry_count) {
+        _rain_prev = rain_prev;
+        _dry_count = dry_count;
+    }
+    bool    rainPrev() const { return _rain_prev; }
+    uint8_t dryCount() const { return _dry_count; }
+
     // Read all enabled sensors, fill env snapshot.
     void read(EnvSnapshot& env);
 

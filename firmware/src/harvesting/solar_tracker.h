@@ -9,6 +9,10 @@
 
 class SolarTracker {
 public:
+    // Restore dusk-home flag from RTC memory after deep-sleep wake.
+    void restore(bool home_done_tonight) { _home_done_tonight = home_done_tonight; }
+    bool homeDoneTonight() const { return _home_done_tonight; }
+
     // Move to the rain/storm park pose immediately.
     void park();
 
@@ -20,7 +24,7 @@ public:
     // az_deg / el_deg are updated in-place and stored to RTC by caller.
     void update(const EnvSnapshot& env, const PowerSnapshot& power,
                 SleepTier tier, float& az_deg, float& el_deg,
-                bool can_move);
+                bool can_move, uint32_t vawt_rpm = 0);
 
 private:
     // Read all four LDRs (8-sample average each).

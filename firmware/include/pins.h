@@ -20,7 +20,7 @@
 #define PIN_LDR_NORTH     32    // ADC1_4
 #define PIN_LDR_SOUTH     33    // ADC1_5
 #define PIN_LDR_EAST      34    // ADC1_6  input-only, no pull-up
-#define PIN_LDR_WEST      35    // ADC1_7  input-only, no pull-up
+#define PIN_LDR_WEST      39    // ADC1_3  input-only, no pull-up (moved from 35 to free GPIO 35 for wind ADC)
 
 // ── Servo outputs ────────────────────────────────────────────
 #define PIN_SERVO_AZ      18    // azimuth  MG90S, 50 Hz PWM
@@ -44,11 +44,11 @@
 // ── Switched sensor power (LDR dividers) ────────────────────
 #define PIN_SENS_PWR      23    // HIGH only while sampling LDRs
 
-// ── Wind turbine raw ADC (1:2 resistor divider on GPIO 39) ──
-//    Hardware: turbine W node → 10kΩ → GPIO39 → 10kΩ → GND
-//    Multiply ADC millivolts × 2 to recover actual voltage.
-//    GPIO 39 is ADC1_3, input-only, no pull-up.
-#define PIN_WIND_RAW      39    // ADC1_3 — turbine raw voltage via divider
+// ── Wind turbine raw ADC (3:1 resistor divider on GPIO 35) ──
+//    Hardware: turbine W node → 3:1 voltage divider → GPIO 35
+//    Multiply ADC millivolts × WIND_DIVIDER_RATIO (3.0) to recover actual voltage.
+//    GPIO 35 is ADC1_7, input-only, no pull-up.
+#define PIN_WIND_RAW      35    // ADC1_7 — turbine raw voltage via 3:1 divider
 
 // ── Reserved / unused ────────────────────────────────────────
 #define PIN_RESERVED_36   36    // was MQ-135; removed from baseline (H8)

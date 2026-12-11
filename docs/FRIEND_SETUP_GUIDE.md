@@ -60,8 +60,8 @@ Alternatively, open it directly:
 Open `firebase_logger.ino`. Near the top you will see:
 
 ```cpp
-#define WIFI_SSID     "Alan"
-#define WIFI_PASSWORD "alanjoy252005"
+#define WIFI_SSID     "YOUR_HOTSPOT_SSID"
+#define WIFI_PASSWORD "YOUR_HOTSPOT_PASSWORD"
 ```
 
 Change these to your own hotspot name and password if different. Save the file.
@@ -107,7 +107,7 @@ The firmware needs one library: **ArduinoJson 7.x**
 ║   SEHIN  Firebase Logger       ║
 ╚════════════════════════════════╝
 [INA3221] configured
-[ADC] GPIO39 → 11 dB attenuation
+[ADC] GPIO35 → 11 dB attenuation
 [WiFi] Connecting to Alan......... connected  IP=192.168.x.x
 
 [SEHIN] Logging every 1 s …

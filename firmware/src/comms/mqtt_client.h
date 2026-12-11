@@ -13,7 +13,7 @@ public:
     // Run one full comms cycle:
     // connect Wi-Fi → MQTT → publish → poll cmd 500 ms → disconnect.
     // Returns true on success.
-    bool publishCycle(TelemetryPacket& pkt, uint16_t& last_cmd_id,
+    bool publishCycle(TelemetryPacket& pkt, uint32_t& last_cmd_id,
                       uint32_t* last_alert_ts, uint8_t& demo_override);
 
 private:
@@ -22,7 +22,7 @@ private:
     void publishTelemetry(const TelemetryPacket& pkt);
     void publishAlerts(const TelemetryPacket& pkt, uint32_t* last_alert_ts,
                        uint32_t now_s);
-    void pollCommands(uint16_t& last_cmd_id, uint8_t& demo_override);
+    void pollCommands(uint32_t& last_cmd_id, uint8_t& demo_override);
     void disconnect();
 
     // JSON serialiser (fills a static buffer, returns size)

@@ -72,6 +72,21 @@ void test_demo_intervals_shorter_than_field() {
                           local.intervalSeconds(false));
 }
 
+void test_restore_preserves_hysteresis() {
+    TierPolicy local;
+    local.restore(SleepTier::ECO);
+    // SOC 50.5 % is >= TIER2_SOC_MIN (50) but < 50 + TIER_HYST_PCT (53), so must stay ECO
+    local.evaluate(50.5f, false, false);
+    TEST_ASSERT_EQUAL(static_cast<uint8_t>(SleepTier::ECO),
+                      static_cast<uint8_t>(local.currentTier()));
+}
+
+void test_night_stretches_interval() {
+    TierPolicy local;
+    local.evaluate(85.0f, false, true);  // FULL: day 60s -> night 300s
+    TEST_ASSERT_EQUAL(300U, local.intervalSeconds(false, true));
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_tier1_at_high_soc);
@@ -81,5 +96,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_tier_rise_needs_hysteresis);
     RUN_TEST(test_field_intervals_non_zero);
     RUN_TEST(test_demo_intervals_shorter_than_field);
+    RUN_TEST(test_restore_preserves_hysteresis);
+    RUN_TEST(test_night_stretches_interval);
     return UNITY_END();
 }

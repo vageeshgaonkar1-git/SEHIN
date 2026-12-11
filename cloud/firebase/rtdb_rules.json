@@ -3,11 +3,23 @@
     "sehin": {
       "node01": {
         "live": {
-          ".read":  true,
+          ".read": true,
           ".write": true
         },
         "log": {
-          ".read":  true,
+          ".read": true,
+          ".write": true
+        },
+        "alerts": {
+          ".read": true,
+          ".write": true
+        },
+        "config": {
+          ".read": true,
+          ".write": true
+        },
+        "reset_energy": {
+          ".read": true,
           ".write": true
         }
       }

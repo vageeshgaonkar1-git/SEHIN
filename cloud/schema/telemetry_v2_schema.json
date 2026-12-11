@@ -1,0 +1,55 @@
+{
+  "schema": "sehin/telemetry",
+  "title": "SEHIN Unified Telemetry Packet v2 (Firebase RTDB)",
+  "fields": {
+    "v": "integer - schema version (2 for Stage 2 modular firmware)",
+    "node_id": "string",
+    "fw": "string - firmware semver",
+    "wake": "string - TIMER|RAIN|COLD_BOOT",
+    "boot_count": "integer",
+    "seq": "integer - alias of boot_count for Stage 1 dashboard compatibility",
+    "uptime_s": "integer - cumulative seconds since cold boot",
+    "active_ms": "integer",
+    "next_wake_s": "integer",
+    "solar": {
+      "v": "number",
+      "ma": "number>=0",
+      "mw": "number>=0"
+    },
+    "wind": {
+      "v": "number",
+      "ma": "number>=0",
+      "mw": "number>=0",
+      "raw_v": "number>=0"
+    },
+    "solar_share_pct": "number 0-100",
+    "wind_share_pct": "number 0-100",
+    "solar_mwh": "number>=0",
+    "wind_mwh": "number>=0",
+    "load_mw": "number>=0",
+    "battery": {
+      "v": "number",
+      "ma": "number signed (+charging, -discharging)",
+      "state": "string - charging|discharging|idle",
+      "soc_pct": "number 0-100",
+      "soc_src": "OCV|COULOMB|FUSED",
+      "temp_c": "number",
+      "autonomy_hrs": "number>=0",
+      "sleep_tier": "integer 1-6",
+      "mode": "FULL|NORMAL|ECO|LOW_POWER|CRITICAL|HIBERNATE"
+    },
+    "harvesting": {
+      "azimuth_deg": "number 0-180",
+      "elevation_deg": "number 0-180",
+      "vawt_rpm": "integer>=0"
+    },
+    "environment": {
+      "lux": "number>=0",
+      "raining": "boolean",
+      "temp_c": "number (optional BME280)",
+      "humidity_pct": "number 0-100 (optional BME280)",
+      "pressure_hpa": "number (optional BME280)"
+    },
+    "faults": "array of OVER_TEMP|SENSOR_FAULT|BROWNOUT|COLD_CHARGE|WIFI_DEGRADED|LOW_SOC"
+  }
+}

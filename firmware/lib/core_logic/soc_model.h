@@ -14,6 +14,13 @@ public:
     // soc_pct is seeded from the OCV table.
     void init(float voltage_v, float capacity_mah);
 
+    // Restore persisted SOC state from RTC memory after deep-sleep wake.
+    void restore(float soc_pct, float coulomb_mah, SocSrc src, float capacity_mah);
+
+    // Compute node load power (mW) from harvest and signed battery current (+ = charging).
+    static float computeLoadMw(float solar_mw, float wind_mw,
+                               float batt_v, float batt_ma);
+
     // ── OCV lookup ───────────────────────────────────────────
     // Returns SOC [0-100] from resting open-circuit voltage.
     static float ocvToSoc(float voltage_v);

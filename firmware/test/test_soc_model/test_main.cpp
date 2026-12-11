@@ -98,6 +98,24 @@ void test_sleep_integration_net_zero() {
     TEST_ASSERT_FLOAT_WITHIN(1.0f, before, soc.getSoc());
 }
 
+void test_restore_preserves_state() {
+    soc.restore(68.5f, 1712.5f, SocSrc::FUSED, 2500.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 68.5f, soc.getSoc());
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 1712.5f, soc.getCoulombMah());
+    TEST_ASSERT_EQUAL(static_cast<uint8_t>(SocSrc::FUSED),
+                      static_cast<uint8_t>(soc.getSocSrc()));
+}
+
+void test_compute_load_mw_charging_and_discharging() {
+    // Charging: 200 mW solar * 0.85 + 30 mW wind = 200 mW; 3.8 V * 40 mA = 152 mW -> 48 mW load
+    float load_chg = SocModel::computeLoadMw(200.0f, 30.0f, 3.8f, 40.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 48.0f, load_chg);
+
+    // Discharging: 0 harvest, 3.6 V * -25 mA -> +90 mW load
+    float load_dis = SocModel::computeLoadMw(0.0f, 0.0f, 3.6f, -25.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 90.0f, load_dis);
+}
+
 // ── Entry point ─────────────────────────────────────────────
 int main(int argc, char** argv) {
     UNITY_BEGIN();
@@ -114,5 +132,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_anchor_full_charge);
     RUN_TEST(test_fusion_large_discrepancy);
     RUN_TEST(test_sleep_integration_net_zero);
+    RUN_TEST(test_restore_preserves_state);
+    RUN_TEST(test_compute_load_mw_charging_and_discharging);
     return UNITY_END();
 }

@@ -74,7 +74,7 @@ SleepTier TierPolicy::evaluate(float soc, bool hibernating, bool night) {
 }
 
 // ── intervalSeconds ─────────────────────────────────────────
-uint32_t TierPolicy::intervalSeconds(bool demo) const {
+uint32_t TierPolicy::intervalSeconds(bool demo, bool is_night) const {
     if (_tier == SleepTier::HIBERNATE) return HIBERNATE_INTERVAL_S;
 
     if (demo) {
@@ -88,12 +88,20 @@ uint32_t TierPolicy::intervalSeconds(bool demo) const {
         }
     }
 
+    uint32_t base;
     switch (_tier) {
-        case SleepTier::FULL:      return TIER1_INTERVAL_S;
-        case SleepTier::NORMAL:    return TIER2_INTERVAL_S;
-        case SleepTier::ECO:       return TIER3_INTERVAL_S;
-        case SleepTier::LOW_POWER: return TIER4_INTERVAL_S;
-        case SleepTier::CRITICAL:  return TIER5_INTERVAL_S;
-        default:                   return TIER2_INTERVAL_S;
+        case SleepTier::FULL:      base = TIER1_INTERVAL_S; break;
+        case SleepTier::NORMAL:    base = TIER2_INTERVAL_S; break;
+        case SleepTier::ECO:       base = TIER3_INTERVAL_S; break;
+        case SleepTier::LOW_POWER: base = TIER4_INTERVAL_S; break;
+        case SleepTier::CRITICAL:  base = TIER5_INTERVAL_S; break;
+        default:                   base = TIER2_INTERVAL_S; break;
     }
+
+    if (is_night) {
+        uint32_t stretched = base * 5U;
+        if (stretched > 1800U) stretched = 1800U;
+        return (stretched > base) ? stretched : base;
+    }
+    return base;
 }

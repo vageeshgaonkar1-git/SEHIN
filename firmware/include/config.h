@@ -11,8 +11,12 @@
 #define DEMO_MODE            0   // 1 in esp32dev_demo env
 #endif
 
+#ifndef ENABLE_FIREBASE
+#define ENABLE_FIREBASE      1
+#endif
+
 #ifndef ENABLE_MQTT
-#define ENABLE_MQTT          1
+#define ENABLE_MQTT          0
 #endif
 
 #ifndef ENABLE_OLED
@@ -40,7 +44,19 @@
 #define MAGNETS_PER_REV      1   // prefer 2 for ±30 RPM resolution
 #endif
 
+#ifndef WIND_DIVIDER_RATIO
+#define WIND_DIVIDER_RATIO   3.0f // 3:1 resistor divider on GPIO 35 (PIN_WIND_RAW)
+#endif
+
 // ── LDR / tracker ────────────────────────────────────────────
+#ifndef ENABLE_DUAL_AXIS
+#define ENABLE_DUAL_AXIS     0    // 0 = 1-axis (2 LDRs on GPIO 32/33 + AZ servo on GPIO 18); 1 = full 4-LDR dual-axis
+#endif
+
+#ifndef LDR_ACTIVE_LOW
+#define LDR_ACTIVE_LOW       1    // 1 = LM393 modules (lower ADC = brighter, e.g. 340-770 lit vs 2000-2700 dark)
+#endif
+
 #ifndef LDR_DEADBAND
 #define LDR_DEADBAND         150  // ADC counts; tune on bench
 #endif
@@ -112,12 +128,16 @@
 #endif
 
 #ifndef SENSOR_SETTLE_MS
-#define SENSOR_SETTLE_MS     10   // Hall module needs ~20 ms
+#define SENSOR_SETTLE_MS     20   // Hall module needs ~20 ms
 #endif
 
 // ── Battery & BMS ────────────────────────────────────────────
+#ifndef BATT_CURRENT_SIGN
+#define BATT_CURRENT_SIGN    -1   // -1 matches Stage 1 INA3221 Ch3 wiring (+ = charging)
+#endif
+
 #ifndef BATT_CAPACITY_MAH
-#define BATT_CAPACITY_MAH    2500.0f   // confirm real cell
+#define BATT_CAPACITY_MAH    2200.0f   // Stage 1 tested 18650 cell
 #endif
 
 #ifndef BATT_TEMP_MAX_C
@@ -190,7 +210,11 @@
 #endif
 
 #ifndef MQTT_BUFFER_BYTES
-#define MQTT_BUFFER_BYTES    768
+#define MQTT_BUFFER_BYTES    1024
+#endif
+
+#ifndef FIREBASE_HTTP_TIMEOUT_MS
+#define FIREBASE_HTTP_TIMEOUT_MS 6000
 #endif
 
 // ── SOC model ────────────────────────────────────────────────

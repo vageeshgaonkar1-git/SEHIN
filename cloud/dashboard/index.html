@@ -4,790 +4,717 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>SEHIN — Smart Energy Harvesting IoT Node</title>
+  <link rel="stylesheet" href="./styles.css"/>
   <script src="./vendor/chart.umd.min.js"></script>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg:     #0a0f1e;
-      --card:   #111827;
-      --border: #1f2d40;
-      --muted:  #64748b;
-      --text:   #e2e8f0;
-      --cyan:   #22d3ee;
-      --green:  #4ade80;
-      --yellow: #facc15;
-      --purple: #c084fc;
-      --red:    #f87171;
-    }
-    html, body {
-      background: var(--bg); color: var(--text);
-      font-family: 'Inter', ui-sans-serif, sans-serif;
-      font-size: 14px; line-height: 1.5; overflow-x: hidden;
-    }
-    .wrap  { max-width: 1400px; margin: 0 auto; padding: 1.25rem; }
-    .g5    { display: grid; grid-template-columns: repeat(5,1fr); gap:.75rem; margin-bottom:.75rem; }
-    .g2    { display: grid; grid-template-columns: 1fr 1fr;       gap:.75rem; margin-bottom:.75rem; }
-    @media(max-width:1100px){ .g5{ grid-template-columns:repeat(3,1fr); } }
-    @media(max-width:768px) { .g5,.g2{ grid-template-columns:1fr; } }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: .75rem;
-      padding: 1rem;
-    }
-    .card-title {
-      font-size:.7rem; font-weight:600;
-      text-transform:uppercase; letter-spacing:.08em;
-      color: var(--muted); margin-bottom:.5rem;
-    }
-    .kpi     { font-size:2rem; font-weight:800; letter-spacing:-1px; line-height:1; }
-    .kpi-sub { font-size:.65rem; color:var(--muted); margin-top:2px; }
-    .kpi-pwr { font-size:.72rem; font-weight:600; margin-top:6px; opacity:.82; }
-    .pb  { background:#0a0f1e; border-radius:999px; overflow:hidden; height:6px; margin-top:6px; }
-    .pf  { height:100%; border-radius:999px; transition:width .4s,background .4s; }
-    .badge {
-      display:inline-block; font-size:.63rem; font-weight:700;
-      padding:2px 9px; border-radius:999px;
-      text-transform:uppercase; letter-spacing:.06em;
-    }
-    .b-charging    { background:#052e16; color:#4ade80; border:1px solid #16a34a; }
-    .b-discharging { background:#2d0f00; color:#fb923c; border:1px solid #c2410c; }
-    .b-idle        { background:#0c1a2e; color:#22d3ee; border:1px solid #0891b2; }
-    .b-tier        { background:#1e1b4b; color:#c084fc; border:1px solid #7c3aed; margin-left:4px; }
-    .pill { font-size:.7rem; font-weight:600; padding:3px 10px; border-radius:999px; }
-    .p-live    { background:#052e16; color:#4ade80; }
-    .p-demo    { background:#1e1b4b; color:#c084fc; border:1px solid #7c3aed; }
-    .p-offline { background:#3b0202; color:#f87171; }
-    .p-stale   { background:#1c1601; color:#facc15; }
-    .ch { position:relative; height:220px; }
-
-    /* Mode Switch & Demo Bar */
-    .mode-switch {
-      display:inline-flex; background:#0d1526; border:1px solid var(--border);
-      border-radius:999px; padding:2px; gap:2px;
-    }
-    .mbtn {
-      border:none; background:transparent; color:var(--muted);
-      font-size:.68rem; font-weight:700; padding:3px 10px; border-radius:999px; cursor:pointer;
-    }
-    .mbtn.active-live { background:#052e16; color:#4ade80; }
-    .mbtn.active-demo { background:#4c1d95; color:#e9d5ff; }
-    .demo-bar {
-      display:none; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem;
-      background:rgba(124,58,237,.12); border:1px solid rgba(192,132,252,.35);
-      border-radius:.65rem; padding:.5rem .85rem; margin-bottom:.75rem; font-size:.72rem;
-    }
-    .demo-bar.show { display:flex; }
-    .sc-btn {
-      background:#0d1526; color:var(--text); border:1px solid var(--border);
-      font-size:.68rem; font-weight:600; padding:3px 9px; border-radius:6px; cursor:pointer;
-    }
-    .sc-btn.active { background:#7c3aed; border-color:#c084fc; color:#fff; }
-
-    /* Live SVG Power Flow */
-    .flow-wrap { width:100%; overflow-x:auto; }
-    .flow-svg  { width:100%; height:auto; min-width:600px; display:block; }
-    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
-    .flow-on  { stroke-dasharray: 6 6; animation: dashFlow 1.1s linear infinite; }
-    .flow-off { stroke-dasharray: 4 6; opacity: .35; }
-
-    /* Alert strip */
-    .alert-strip {
-      display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem;
-      background:#0d1526; border:1px solid var(--border); border-left:3px solid var(--cyan);
-      border-radius:.6rem; padding:.48rem .8rem; margin-bottom:.75rem; font-size:.72rem;
-    }
-    .alert-strip.warn { border-left-color: var(--yellow); }
-    .alert-strip.crit { border-left-color: var(--red); }
-
-    /* Recent readings table */
-    .rtable { width:100%; border-collapse:collapse; font-size:.65rem; margin-top:.5rem; }
-    .rtable th {
-      background:#0a0f1e; color:#64748b; font-weight:600;
-      padding:5px 8px; text-align:right; white-space:nowrap;
-      border-bottom:1px solid #1f2d40;
-    }
-    .rtable th:first-child { text-align:left; }
-    .rtable td {
-      padding:4px 8px; text-align:right; white-space:nowrap;
-      border-bottom:1px solid #162032;
-    }
-    .rtable td:first-child { text-align:left; color:#64748b; }
-    .rtable tr:nth-child(even) td { background:#0d1526; }
-    .rtable tr:hover td { background:#162032; }
-    .col-s  { color:#facc15; }
-    .col-w  { color:#c084fc; }
-    .col-b  { color:#4ade80; }
-    .csv-btn {
-      background:#0d1526; color:var(--cyan); border:1px solid var(--border);
-      border-radius:6px; padding:3px 9px; font-size:.66rem; font-weight:700; cursor:pointer;
-    }
-    .csv-btn:hover { background:#162032; }
-    ::-webkit-scrollbar { width:6px; }
-    ::-webkit-scrollbar-track { background:var(--bg); }
-    ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
-  </style>
 </head>
 <body>
-<div class="wrap">
+<div class="shell">
 
-  <!-- HEADER (Preserved + Live/Demo Toggle) -->
-  <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1rem;">
-    <div style="display:flex;align-items:center;gap:.75rem;">
-      <div style="width:40px;height:40px;border-radius:50%;background:rgba(34,211,238,.1);
-                  border:1px solid rgba(34,211,238,.3);display:flex;align-items:center;
-                  justify-content:center;font-size:1.3rem;">⚡</div>
+  <!-- ── Sidebar Navigation ───────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
       <div>
-        <h1 style="font-size:1.1rem;font-weight:800;color:#22d3ee;line-height:1;">SEHIN</h1>
-        <p style="font-size:.65rem;color:#64748b;">Smart Energy Harvesting IoT Node — Live Dashboard</p>
+        <h1>SEHIN</h1>
+        <span>Hybrid Solar–Wind Node</span>
       </div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;font-size:.7rem;">
-      <div class="mode-switch">
-        <button id="btnLive" class="mbtn active-live" onclick="switchMode('live')">Live Firebase</button>
-        <button id="btnDemo" class="mbtn" onclick="switchMode('demo')">Demo Mode</button>
+
+    <nav class="nav-list" aria-label="Dashboard sections">
+      <a class="nav-link active" data-page="overview" href="#/overview">
+        <span class="nav-ico">◈</span>
+        <span>Overview</span>
+      </a>
+      <a class="nav-link" data-page="harvesting" href="#/harvesting">
+        <span class="nav-ico">☀</span>
+        <span>Harvesting &amp; Gimbal</span>
+      </a>
+      <a class="nav-link" data-page="battery" href="#/battery">
+        <span class="nav-ico">🔋</span>
+        <span>Battery &amp; BMS</span>
+        <span class="nav-badge" id="navTierBadge">T2</span>
+      </a>
+      <a class="nav-link" data-page="analytics" href="#/analytics">
+        <span class="nav-ico">📈</span>
+        <span>Analytics &amp; Logs</span>
+      </a>
+      <a class="nav-link" data-page="controls" href="#/controls">
+        <span class="nav-ico">🎛</span>
+        <span>Control &amp; Sim</span>
+        <span class="nav-badge" id="navFaultBadge">0</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div>Node: <strong style="color:#e2e8f0;" id="sideNodeId">node01</strong> · <span id="sideFw">v0.3</span></div>
+      <div>Wake: <span id="sideWake">—</span> · Next: <span id="sideNextWake">—</span></div>
+    </div>
+  </aside>
+
+  <!-- ── Main Workspace ───────────────────────────────────── -->
+  <div class="main">
+    <header class="topbar">
+      <div class="page-heading">
+        <h2 id="pageTitle">System Overview</h2>
+        <p id="pageSubtitle">Live dual-source power flow, node health, and critical alerts</p>
       </div>
-      <span id="connPill" class="pill p-offline">● Connecting…</span>
-      <span id="lastSeen"  style="color:#64748b;">—</span>
-      <span id="uptimeEl"  style="color:#64748b;">Uptime —</span>
-    </div>
-  </header>
-
-  <!-- DEMO SCENARIO BAR (Only visible when Demo Mode is toggled ON) -->
-  <div id="demoBar" class="demo-bar">
-    <span style="color:#ddd6fe;font-weight:600;">Zero-Hardware Demo Simulator Active:</span>
-    <div style="display:flex;flex-wrap:wrap;gap:.35rem;">
-      <button class="sc-btn active" data-sc="midday" onclick="setScenario('midday')">Midday Sun (Stage 1)</button>
-      <button class="sc-btn" data-sc="windy"  onclick="setScenario('windy')">Cloudy + Wind Gust</button>
-      <button class="sc-btn" data-sc="lowbat" onclick="setScenario('lowbat')">Low Battery (Tier 5)</button>
-    </div>
-  </div>
-
-  <!-- KPI ROW (All 5 Original Cards Preserved — Current & Voltage Highlighted Primarily, Power as Subtitle) -->
-  <div class="g5">
-
-    <!-- Solar -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">☀ Solar</div>
-      <div style="display:flex;justify-content:center;align-items:baseline;gap:.55rem;margin-top:4px;">
-        <div>
-          <div class="kpi" id="kpiSolarMa" style="color:#facc15;font-size:1.75rem;">—</div>
-          <div class="kpi-sub">mA</div>
+      <div class="topbar-right">
+        <div class="mode-switch">
+          <button id="btnLive" class="mbtn active-live" onclick="switchMode('live')">Live Firebase</button>
+          <button id="btnDemo" class="mbtn" onclick="switchMode('demo')">Demo Mode</button>
         </div>
-        <div style="color:#475569;font-size:1.35rem;line-height:1;padding-bottom:2px;">·</div>
-        <div>
-          <div class="kpi" id="kpiSolarV" style="color:#fde68a;font-size:1.75rem;">—</div>
-          <div class="kpi-sub">V</div>
+        <span id="connPill" class="pill p-offline">● Connecting…</span>
+        <span id="lastSeen" class="meta-chip num">—</span>
+        <span id="uptimeEl" class="meta-chip num">Uptime —</span>
+      </div>
+    </header>
+
+    <!-- Demo Scenario Quick Strip (visible only in Demo Mode) -->
+    <div id="demoBar" class="demo-bar">
+      <span style="color:#ddd6fe;font-weight:700;font-size:.75rem;">Demo Simulator Active:</span>
+      <div class="sc-group">
+        <button class="sc-btn active" data-sc="midday"   onclick="setScenario('midday')">☀ Midday Sun</button>
+        <button class="sc-btn"        data-sc="windy"    onclick="setScenario('windy')">💨 Windy Gust</button>
+        <button class="sc-btn"        data-sc="rain"     onclick="setScenario('rain')">🌧 Rain + Park</button>
+        <button class="sc-btn"        data-sc="lowbat"   onclick="setScenario('lowbat')">🪫 Low SOC (T5)</button>
+        <button class="sc-btn"        data-sc="overtemp" onclick="setScenario('overtemp')">🔥 Over-Temp</button>
+      </div>
+    </div>
+
+    <main class="content">
+
+      <!-- ══════════════════════════════════════════════════════
+           PAGE 1: OVERVIEW
+           ══════════════════════════════════════════════════════ -->
+      <section id="page-overview" class="page active">
+        <div id="alertStrip" class="alert-strip">
+          <span id="alertText"><strong>Status:</strong> Listening on Firebase RTDB (or switch to Demo Mode to simulate).</span>
+          <span id="alertTime" class="num" style="color:#64748b;">—</span>
         </div>
-      </div>
-      <div class="kpi-pwr" id="kpiSolarPwr" style="color:#94a3b8;">Power: — mW</div>
-      <div class="pb"><div id="progSolar" class="pf" style="width:0%;background:#facc15;"></div></div>
-      <div style="font-size:.65rem;color:#facc15;margin-top:4px;">
-        Share: <span id="kpiSolarShare">—</span>%
-      </div>
-    </div>
 
-    <!-- Wind -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">💨 Wind</div>
-      <div style="display:flex;justify-content:center;align-items:baseline;gap:.55rem;margin-top:4px;">
-        <div>
-          <div class="kpi" id="kpiWindMa" style="color:#c084fc;font-size:1.75rem;">—</div>
-          <div class="kpi-sub">mA</div>
+        <!-- 4 Clean Executive KPI Cards -->
+        <div class="grid-4">
+          <div class="card interactive" onclick="navigate('harvesting')" title="Open Harvesting &amp; Gimbal">
+            <div class="card-head">
+              <span class="card-title">☀ Solar Input</span>
+              <span class="badge" style="background:rgba(250,204,21,.12);color:#facc15;border:1px solid rgba(250,204,21,.3);" id="ovSolarShare">—%</span>
+            </div>
+            <div class="kpi-lg num" style="color:#facc15;"><span id="ovSolarMa">—</span> mA · <span id="ovSolarV">—</span> V</div>
+            <div class="kpi-sub num">Power: <strong style="color:#fde68a;" id="ovSolarMw">— mW</strong></div>
+            <div class="pb"><div id="progSolar" class="pf" style="width:0%;background:#facc15;"></div></div>
+          </div>
+
+          <div class="card interactive" onclick="navigate('harvesting')" title="Open Harvesting &amp; Gimbal">
+            <div class="card-head">
+              <span class="card-title">💨 Wind Input</span>
+              <span class="badge" style="background:rgba(192,132,252,.12);color:#c084fc;border:1px solid rgba(192,132,252,.3);" id="ovWindShare">—%</span>
+            </div>
+            <div class="kpi-lg num" style="color:#c084fc;"><span id="ovWindMa">—</span> mA · <span id="ovWindV">—</span> V</div>
+            <div class="kpi-sub num">Power: <strong style="color:#e9d5ff;" id="ovWindMw">— mW</strong> · Raw <span id="ovWindRaw">—</span> V · <span id="ovRpm">—</span> RPM</div>
+            <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
+          </div>
+
+          <div class="card interactive" onclick="navigate('battery')" title="Open Battery &amp; BMS">
+            <div class="card-head">
+              <span class="card-title">🔋 Battery Storage</span>
+              <span id="battBadge" class="badge b-idle">idle</span>
+            </div>
+            <div class="kpi-lg num" style="color:#4ade80;"><span id="ovSoc">—</span>%</div>
+            <div class="kpi-sub num"><span id="ovBattV">—</span> V · <span id="ovBattMa">—</span> mA · <span id="ovAutonomy">—</span> h</div>
+            <div class="pb"><div id="progBatt" class="pf" style="width:0%;background:#4ade80;"></div></div>
+          </div>
+
+          <div class="card interactive" onclick="navigate('analytics')" title="Open Analytics &amp; Logs">
+            <div class="card-head">
+              <span class="card-title">⚡ Node Load &amp; Mode</span>
+              <span id="ovTierBadge" class="badge b-tier">T2</span>
+            </div>
+            <div class="kpi-lg num" style="color:#22d3ee;" id="ovLoadMw">— mW</div>
+            <div class="kpi-sub num">Harvested: <span id="ovTotalMwh">—</span> mWh · Seq #<span id="ovSeq">—</span></div>
+            <div class="pb"><div id="progLoad" class="pf" style="width:0%;background:#22d3ee;"></div></div>
+          </div>
         </div>
-        <div style="color:#475569;font-size:1.35rem;line-height:1;padding-bottom:2px;">·</div>
-        <div>
-          <div class="kpi" id="kpiWindV" style="color:#e9d5ff;font-size:1.75rem;">—</div>
-          <div class="kpi-sub">V</div>
+
+        <!-- Hero Interactive Animated System Power-Flow Topology -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="margin-bottom:2px;">Live System Architecture &amp; Energy Flow</div>
+              <div style="font-size:.7rem;color:#64748b;">Click any subsystem block to inspect its dedicated view</div>
+            </div>
+            <span id="flowStatusText" class="meta-chip num">Combined: — mA</span>
+          </div>
+          <div class="flow-wrap">
+            <svg class="flow-svg" viewBox="0 0 920 210" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <filter id="glowY" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                <filter id="glowP" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                <filter id="glowG" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+              </defs>
+
+              <!-- Paths -->
+              <path id="fSolar" d="M 186 52 L 240 52 L 240 88 L 282 88" fill="none" stroke="#facc15" stroke-width="2.6" class="flow-off"/>
+              <path id="fWind"  d="M 186 154 L 240 154 L 240 118 L 282 118" fill="none" stroke="#c084fc" stroke-width="2.6" class="flow-off"/>
+              <path id="fChg"   d="M 464 103 L 522 103" fill="none" stroke="#4ade80" stroke-width="2.8" class="flow-off"/>
+              <path id="fLoad"  d="M 704 103 L 758 103" fill="none" stroke="#22d3ee" stroke-width="2.6" class="flow-on"/>
+
+              <!-- Animated Moving Energy Particles -->
+              <circle id="pSolar" r="4" fill="#facc15" filter="url(#glowY)" style="display:none;">
+                <animateMotion dur="1.4s" repeatCount="indefinite" path="M 186 52 L 240 52 L 240 88 L 282 88"/>
+              </circle>
+              <circle id="pWind" r="4" fill="#c084fc" filter="url(#glowP)" style="display:none;">
+                <animateMotion dur="1.5s" repeatCount="indefinite" path="M 186 154 L 240 154 L 240 118 L 282 118"/>
+              </circle>
+              <circle id="pChg" r="4.5" fill="#4ade80" filter="url(#glowG)" style="display:none;">
+                <animateMotion dur="1.1s" repeatCount="indefinite" path="M 464 103 L 522 103"/>
+              </circle>
+              <circle id="pLoad" r="4" fill="#22d3ee">
+                <animateMotion dur="1.4s" repeatCount="indefinite" path="M 704 103 L 758 103"/>
+              </circle>
+
+              <!-- Node 1: Solar -->
+              <g class="flow-node" onclick="navigate('harvesting')">
+                <rect x="14" y="14" width="172" height="76" rx="12" fill="#17140b" stroke="#facc15" stroke-width="1.6"/>
+                <text x="100" y="34" fill="#facc15" font-size="10.5" font-weight="700" text-anchor="middle">☀ SOLAR GIMBAL (2×5V)</text>
+                <text id="svgSolarIv" x="100" y="55" fill="#f8fafc" font-size="13.5" font-weight="800" text-anchor="middle">— mA · — V</text>
+                <text id="svgSolarMw" x="100" y="74" fill="#94a3b8" font-size="10" text-anchor="middle">Power: — mW · Az/El —</text>
+              </g>
+
+              <!-- Node 2: Wind -->
+              <g class="flow-node" onclick="navigate('harvesting')">
+                <rect x="14" y="116" width="172" height="76" rx="12" fill="#161129" stroke="#c084fc" stroke-width="1.6"/>
+                <text x="100" y="136" fill="#c084fc" font-size="10.5" font-weight="700" text-anchor="middle">💨 VAWT + MT3608</text>
+                <text id="svgWindIv" x="100" y="157" fill="#f8fafc" font-size="13.5" font-weight="800" text-anchor="middle">— mA · — V</text>
+                <text id="svgWindMw" x="100" y="176" fill="#94a3b8" font-size="10" text-anchor="middle">Power: — mW · — RPM</text>
+              </g>
+
+              <!-- Node 3: OR-ing + INA3221 -->
+              <g class="flow-node" onclick="navigate('analytics')">
+                <rect x="282" y="54" width="182" height="98" rx="12" fill="#0d172c" stroke="#22d3ee" stroke-width="1.6"/>
+                <text x="373" y="76" fill="#22d3ee" font-size="10.5" font-weight="700" text-anchor="middle">1N5819 OR + INA3221</text>
+                <text id="svgTotMa" x="373" y="103" fill="#4ade80" font-size="16" font-weight="800" text-anchor="middle">— mA IN</text>
+                <text id="svgTotMw" x="373" y="124" fill="#94a3b8" font-size="10" text-anchor="middle">Total: — mW · I2C 0x40</text>
+                <text id="svgShareTxt" x="373" y="140" fill="#64748b" font-size="9.5" text-anchor="middle">Solar —% · Wind —%</text>
+              </g>
+
+              <!-- Node 4: TP4056 + 18650 -->
+              <g class="flow-node" onclick="navigate('battery')">
+                <rect x="522" y="54" width="182" height="98" rx="12" fill="#071f14" stroke="#4ade80" stroke-width="1.6"/>
+                <text x="613" y="76" fill="#4ade80" font-size="10.5" font-weight="700" text-anchor="middle">TP4056 + 18650 CELL</text>
+                <text id="svgBattIv" x="613" y="103" fill="#f8fafc" font-size="14" font-weight="800" text-anchor="middle">— V · — mA</text>
+                <text id="svgBattSoc" x="613" y="124" fill="#86efac" font-size="10.5" font-weight="700" text-anchor="middle">SOC —% · T2</text>
+                <text id="svgBattTemp" x="613" y="140" fill="#64748b" font-size="9.5" text-anchor="middle">Temp —°C · —h left</text>
+              </g>
+
+              <!-- Node 5: ESP32 + Cloud -->
+              <g class="flow-node" onclick="navigate('controls')">
+                <rect x="758" y="54" width="148" height="98" rx="12" fill="#0c182c" stroke="#60a5fa" stroke-width="1.6"/>
+                <text x="832" y="76" fill="#60a5fa" font-size="10.5" font-weight="700" text-anchor="middle">ESP32 + FIREBASE</text>
+                <text id="svgLoad" x="832" y="103" fill="#f8fafc" font-size="14" font-weight="800" text-anchor="middle">— mW</text>
+                <text id="svgTierTxt" x="832" y="124" fill="#94a3b8" font-size="10" text-anchor="middle">Firebase RTDB</text>
+                <text id="svgEnvTxt" x="832" y="140" fill="#64748b" font-size="9.5" text-anchor="middle">Lux — · Dry</text>
+              </g>
+            </svg>
+          </div>
         </div>
-      </div>
-      <div class="kpi-pwr" id="kpiWindPwr" style="color:#94a3b8;">Power: — mW</div>
-      <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
-      <div style="font-size:.65rem;color:#c084fc;margin-top:4px;">
-        Turbine: <span id="kpiWindRaw">—</span> V
-      </div>
+
+        <!-- Hardware Visuals & Viva Blueprint Gallery -->
+        <div class="card" style="margin-top:.85rem;">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="margin-bottom:2px;">🖼 Hardware Blueprints &amp; Field Validation Gallery</div>
+              <div style="font-size:.7rem;color:#64748b;">Click any visual to open full-screen zoom for viva &amp; hardware walkthrough</div>
+            </div>
+            <span class="meta-chip">Stage 1 Built · Stage 2 Ready</span>
+          </div>
+          <div class="gallery-grid">
+            <div class="gallery-card" onclick="openLightbox('./assets/hero_node.jpg','SEHIN Hybrid Solar + VAWT IoT Node Architecture')">
+              <img class="gallery-thumb" src="./assets/hero_node.jpg" alt="SEHIN Hybrid Node"/>
+              <div class="gallery-cap">SEHIN Hybrid Node <span>Click to zoom</span></div>
+            </div>
+            <div class="gallery-card" onclick="openLightbox('./assets/circuit_diagram.png','Stage 1 Built & Verified Circuit Schematic (INA3221 + TP4056 + MT3608)')">
+              <img class="gallery-thumb contain" src="./assets/circuit_diagram.png" alt="Circuit Schematic"/>
+              <div class="gallery-cap">Circuit Schematic <span>Built</span></div>
+            </div>
+            <div class="gallery-card" onclick="openLightbox('./assets/block_diagram.png','SEHIN Functional Block Diagram (Stage 1 Built vs Stage 2 Pending)')">
+              <img class="gallery-thumb contain" src="./assets/block_diagram.png" alt="Functional Block Diagram"/>
+              <div class="gallery-cap">Block Diagram <span>System</span></div>
+            </div>
+            <div class="gallery-card" onclick="openLightbox('./assets/stage1_charging_curve.png','Measured Stage 1 Battery Charging Curve (3.520V → 3.904V, 655 mWh)')">
+              <img class="gallery-thumb contain" src="./assets/stage1_charging_curve.png" alt="Stage 1 Charging Curve"/>
+              <div class="gallery-cap">Stage 1 Curve <span>655 mWh</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════
+           PAGE 2: HARVESTING & GIMBAL
+           ══════════════════════════════════════════════════════ -->
+      <section id="page-harvesting" class="page">
+        <div class="grid-2">
+          <!-- Interactive Dual-Axis Gimbal Visualizer -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🧭 Dual-Axis Solar Tracker (4× LDR + MG90S)</div>
+                <div style="font-size:.72rem;color:#94a3b8;">Live azimuth compass &amp; elevation panel tilt</div>
+              </div>
+              <div style="display:flex;gap:.4rem;">
+                <button class="btn" onclick="sendCommand('force_track',1)">Track Now</button>
+                <button class="btn btn-warn" onclick="sendCommand('park',1)">Park 90°/90°</button>
+              </div>
+            </div>
+            <div class="hw-banner" style="cursor:pointer;" onclick="openLightbox('./assets/solar_tracker.jpg','Dual-Axis Solar Tracker — 2× 5V Panels, 4× LDR Quadrant & 2× MG90S Servos')">
+              <img src="./assets/solar_tracker.jpg" alt="Dual-Axis Solar Tracker Module"/>
+              <div class="hw-banner-overlay">
+                <span class="hw-banner-tag">2× 5V Parallel · 4× LDR · 2× MG90S</span>
+                <span class="hw-banner-tag">GPIO 18 / 19</span>
+              </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:0;">
+              <div class="viz-box">
+                <svg viewBox="0 0 180 150" width="180" height="150">
+                  <!-- Compass ring -->
+                  <circle cx="90" cy="78" r="54" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="2"/>
+                  <path d="M 38 78 A 52 52 0 0 1 142 78" fill="none" stroke="rgba(250,204,21,0.35)" stroke-width="3" stroke-dasharray="4 4"/>
+                  <text x="90" y="16" fill="#64748b" font-size="9" text-anchor="middle">N (90°)</text>
+                  <text x="20" y="81" fill="#64748b" font-size="9" text-anchor="middle">W</text>
+                  <text x="160" y="81" fill="#64748b" font-size="9" text-anchor="middle">E</text>
+                  <!-- Rotating Azimuth Needle -->
+                  <g id="gimbalAzGroup" style="transform-origin: 90px 78px; transition: transform .55s cubic-bezier(.22,1,.36,1);">
+                    <polygon points="90,28 84,78 96,78" fill="#facc15"/>
+                    <polygon points="90,118 85,78 95,78" fill="#334155"/>
+                  </g>
+                  <circle cx="90" cy="78" r="6" fill="#0f172a" stroke="#facc15" stroke-width="2"/>
+                  <text id="vizAzTxt" x="90" y="144" fill="#fde68a" font-size="11" font-weight="800" text-anchor="middle">Azimuth: 90°</text>
+                </svg>
+              </div>
+
+              <div class="viz-box">
+                <svg viewBox="0 0 180 150" width="180" height="150">
+                  <!-- Horizon ground -->
+                  <line x1="20" y1="112" x2="160" y2="112" stroke="rgba(148,163,184,0.25)" stroke-width="2"/>
+                  <!-- Mast -->
+                  <rect x="86" y="76" width="8" height="36" rx="3" fill="#334155"/>
+                  <!-- Tilting Solar Panel -->
+                  <g id="gimbalElGroup" style="transform-origin: 90px 76px; transition: transform .55s cubic-bezier(.22,1,.36,1);">
+                    <rect x="40" y="70" width="100" height="11" rx="3" fill="#1d4ed8" stroke="#facc15" stroke-width="1.6"/>
+                    <line x1="65" y1="70" x2="65" y2="81" stroke="#60a5fa" stroke-width="1"/>
+                    <line x1="90" y1="70" x2="90" y2="81" stroke="#60a5fa" stroke-width="1"/>
+                    <line x1="115" y1="70" x2="115" y2="81" stroke="#60a5fa" stroke-width="1"/>
+                    <!-- Normal sun ray vector -->
+                    <line x1="90" y1="70" x2="90" y2="34" stroke="#facc15" stroke-width="1.6" stroke-dasharray="3 3"/>
+                    <circle cx="90" cy="30" r="5" fill="#facc15"/>
+                  </g>
+                  <text id="vizElTxt" x="90" y="144" fill="#fde68a" font-size="11" font-weight="800" text-anchor="middle">Elevation: 45°</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="kpi-sub" style="margin-top:.75rem;display:flex;justify-content:space-between;align-items:center;">
+              <span id="harvGimbalState">State: Tracking active</span>
+              <span class="num">Solar Output: <strong style="color:#facc15;" id="harvSolarStats">— V · — mA · — mW</strong></span>
+            </div>
+          </div>
+
+          <!-- Animated VAWT Rotor + MT3608 Cut-In Gauge -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🌀 Stationary VAWT &amp; MT3608 Boost</div>
+                <div style="font-size:.72rem;color:#94a3b8;">A3144 Hall RPM + 2.0 V boost cut-in monitor</div>
+              </div>
+              <span id="windCutinBadge" class="badge b-idle">Idle</span>
+            </div>
+            <div class="hw-banner" style="cursor:pointer;" onclick="openLightbox('./assets/vawt_turbine.jpg','Stationary Omnidirectional VAWT — A3144 Hall RPM + MT3608 Boost')">
+              <img src="./assets/vawt_turbine.jpg" alt="Vertical-Axis Wind Turbine Module"/>
+              <div class="hw-banner-overlay">
+                <span class="hw-banner-tag">Omnidirectional VAWT · A3144 Hall</span>
+                <span class="hw-banner-tag">GPIO 27 / 39</span>
+              </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:0;">
+              <div class="viz-box">
+                <svg viewBox="0 0 140 140" width="142" height="142">
+                  <circle cx="70" cy="70" r="56" fill="none" stroke="rgba(192,132,252,0.18)" stroke-width="2" stroke-dasharray="5 5"/>
+                  <g id="vawtRotor" class="vawt-rotor stopped">
+                    <path d="M 70 70 C 66 40, 86 24, 92 22 C 84 44, 78 58, 70 70 Z" fill="#c084fc" opacity="0.88"/>
+                    <path d="M 70 70 C 98 84, 102 108, 100 115 C 86 98, 78 84, 70 70 Z" fill="#a855f7" opacity="0.88"/>
+                    <path d="M 70 70 C 44 86, 28 74, 24 68 C 44 68, 58 68, 70 70 Z" fill="#d8b4fe" opacity="0.88"/>
+                  </g>
+                  <circle cx="70" cy="70" r="9" fill="#0f172a" stroke="#e9d5ff" stroke-width="2.2"/>
+                </svg>
+                <div class="kpi-md num" style="color:#e9d5ff;margin-top:4px;" id="harvRpm">— RPM</div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;justify-content:center;gap:.75rem;">
+                <div>
+                  <div class="card-title">Raw Turbine Node W (GPIO 35)</div>
+                  <div class="kpi-md num" style="color:#c084fc;" id="harvWindRaw">— V</div>
+                  <div class="pb" style="position:relative;">
+                    <div id="progWindRaw" class="pf" style="width:0%;background:#c084fc;"></div>
+                  </div>
+                  <div class="kpi-sub">MT3608 cut-in threshold: <strong style="color:#e2e8f0;">2.00 V</strong> (5.1 V Zener clamped)</div>
+                </div>
+                <div>
+                  <div class="card-title">Boosted Ch2 Output (INA3221)</div>
+                  <div class="kpi-md num" style="color:#f8fafc;" id="harvWindOut">— V · — mA</div>
+                  <div class="kpi-sub num">Power: <strong style="color:#c084fc;" id="harvWindMw">— mW</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Environment Panel -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">☀ BH1750 Ambient Illuminance</span>
+              <span id="luxZoneBadge" class="badge b-idle">Daylight</span>
+            </div>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;">
+              <div class="kpi-lg num" style="color:#22d3ee;"><span id="harvLux">—</span> <span style="font-size:.9rem;color:#94a3b8;">lx</span></div>
+              <span class="kpi-sub">Night &lt; 5 lx · Track gate ≥ 1500 lx (300 lx demo)</span>
+            </div>
+            <div class="pb"><div id="progLux" class="pf" style="width:0%;background:linear-gradient(90deg,#38bdf8,#facc15);"></div></div>
+          </div>
+
+          <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;">
+            <div>
+              <div class="card-title">🌧 Raindrop Protection (GPIO 26)</div>
+              <div class="kpi-lg" id="harvRainState" style="color:#4ade80;">Dry</div>
+              <div class="kpi-sub" id="harvRainSub">Gimbal free to track sun</div>
+            </div>
+            <svg id="rainSvg" viewBox="0 0 80 70" width="76" height="66">
+              <path d="M 22 36 A 12 12 0 0 1 32 18 A 14 14 0 0 1 58 22 A 10 10 0 0 1 60 40 L 22 40 Z" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+              <g id="rainDropsGroup" style="display:none;">
+                <circle class="rain-drop" cx="28" cy="46" r="2.5" fill="#38bdf8"/>
+                <circle class="rain-drop d2" cx="42" cy="46" r="2.5" fill="#38bdf8"/>
+                <circle class="rain-drop d3" cx="55" cy="46" r="2.5" fill="#38bdf8"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════
+           PAGE 3: BATTERY & BMS
+           ══════════════════════════════════════════════════════ -->
+      <section id="page-battery" class="page">
+        <div class="grid-2-1">
+          <!-- Radial SOC + Cell Diagnostics -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">🔋 18650 Li-Ion State of Charge &amp; Thermal Guard</span>
+              <span id="batPageBadge" class="badge b-idle">idle</span>
+            </div>
+
+            <div class="grid-2" style="align-items:center;margin-bottom:0;">
+              <div>
+                <div class="soc-ring-wrap">
+                  <svg viewBox="0 0 156 156">
+                    <circle class="soc-ring-bg" cx="78" cy="78" r="62"/>
+                    <circle id="socRingFg" class="soc-ring-fg" cx="78" cy="78" r="62" stroke-dasharray="389.56" stroke-dashoffset="389.56"/>
+                  </svg>
+                  <div class="soc-center">
+                    <div class="pct num" id="batSocPct">—%</div>
+                    <div class="src" id="batSocSrc">OCV</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:.65rem;">
+                <div>
+                  <div class="card-title">Terminal Voltage &amp; Current</div>
+                  <div class="kpi-md num" style="color:#4ade80;"><span id="batV">—</span> V · <span id="batMa">—</span> mA</div>
+                </div>
+                <div>
+                  <div class="card-title">Estimated Autonomy</div>
+                  <div class="kpi-md num" style="color:#22d3ee;"><span id="batAutonomy">—</span> hours</div>
+                </div>
+                <div>
+                  <div class="card-title">DS18B20 Cell Temp (Cutoff &gt; 45 °C)</div>
+                  <div class="kpi-md num" id="batTemp">— °C</div>
+                  <div class="pb"><div id="progTemp" class="pf" style="width:0%;background:#4ade80;"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6-Tier Adaptive Sleep Scheduler Ladder -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">⏱ 5-Tier + Hibernate Policy</span>
+              <span class="meta-chip">3% Hysteresis</span>
+            </div>
+            <div class="tier-ladder" id="tierLadder">
+              <div class="tier-row" data-tier="1"><span><strong>T1 FULL</strong> (≥ 80%)</span><span class="num">60 s · All Active</span></div>
+              <div class="tier-row" data-tier="2"><span><strong>T2 NORMAL</strong> (50–80%)</span><span class="num">300 s · Full Track</span></div>
+              <div class="tier-row" data-tier="3"><span><strong>T3 ECO</strong> (30–50%)</span><span class="num">900 s · Eco Track</span></div>
+              <div class="tier-row" data-tier="4"><span><strong>T4 LOW_POWER</strong> (15–30%)</span><span class="num">1800 s · No OLED</span></div>
+              <div class="tier-row t-crit" data-tier="5"><span><strong>T5 CRITICAL</strong> (&lt; 15%)</span><span class="num">3600 s · Servo OFF</span></div>
+              <div class="tier-row t-crit" data-tier="6"><span><strong>T6 HIBERNATE</strong> (&lt; 3.30 V)</span><span class="num">6 h · Comms OFF</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Battery Voltage Trend (3.80 V Plateau &amp; 3.30 V Cutoff)</span>
+          </div>
+          <div class="ch"><canvas id="chartBatt"></canvas></div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════
+           PAGE 4: ANALYTICS & LOGS
+           ══════════════════════════════════════════════════════ -->
+      <section id="page-analytics" class="page">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">☀ Solar Energy Harvested</div>
+            <div class="kpi-lg num" style="color:#facc15;" id="anSolarMwh">— mWh</div>
+            <div class="kpi-sub">Cumulative since last reset</div>
+          </div>
+          <div class="card">
+            <div class="card-title">💨 Wind Energy Harvested</div>
+            <div class="kpi-lg num" style="color:#c084fc;" id="anWindMwh">— mWh</div>
+            <div class="kpi-sub">Cumulative since last reset</div>
+          </div>
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div class="card-title">⚖ Harvest Mix &amp; Accumulator Control</div>
+              <div class="kpi-md num"><span style="color:#facc15;" id="anShareS">—%</span> Solar · <span style="color:#c084fc;" id="anShareW">—%</span> Wind</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:.6rem;margin-top:.6rem;">
+              <button id="resetBtn" class="btn btn-warn" onclick="resetEnergy()">↺ Reset Energy to 0</button>
+              <span id="resetMsg" style="font-size:.7rem;color:#94a3b8;"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- NEW: Weekly/Hourly Trends Bar Chart + Charging Contribution Pie/Doughnut -->
+        <div class="grid-2-1" style="margin-bottom:.85rem;">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title" style="margin-bottom:2px;">📊 Harvested Energy Trends (Solar vs. Wind)</div>
+                <div id="trendSourceSub" style="font-size:.68rem;color:#64748b;">Aggregated mWh across collected logs</div>
+              </div>
+              <div class="pill-toggle">
+                <button id="btnTrendWeekly" class="active" onclick="setTrendView('weekly')">7-Day Weekly</button>
+                <button id="btnTrendHourly" onclick="setTrendView('hourly')">Hourly</button>
+              </div>
+            </div>
+            <div class="insight-strip">
+              <div class="insight-chip">
+                <div class="lbl">Peak Harvest Window</div>
+                <div class="val num" style="color:#facc15;" id="insPeakBucket">—</div>
+              </div>
+              <div class="insight-chip">
+                <div class="lbl">Window Total Energy</div>
+                <div class="val num" style="color:#4ade80;" id="insWindowTotal">— mWh</div>
+              </div>
+              <div class="insight-chip">
+                <div class="lbl">Peak Solar / Wind Current</div>
+                <div class="val num" style="color:#22d3ee;" id="insPeakMa">— mA</div>
+              </div>
+            </div>
+            <div class="ch"><canvas id="chartTrends"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title" style="margin-bottom:2px;">🥧 Charging Contribution Share</div>
+                <div style="font-size:.68rem;color:#64748b;">Solar vs. Wind input to 18650 battery</div>
+              </div>
+              <div class="pill-toggle">
+                <button id="btnPieEnergy" class="active" onclick="setPieView('energy')">mWh</button>
+                <button id="btnPieLive" onclick="setPieView('live')">Live mW</button>
+              </div>
+            </div>
+            <div class="pie-wrap">
+              <canvas id="chartSharePie"></canvas>
+              <div class="pie-center">
+                <div class="big num" id="pieCenterVal">—</div>
+                <div class="sm" id="pieCenterLbl">Total Charged</div>
+              </div>
+            </div>
+            <div class="pie-legend-row num">
+              <div><span style="color:#facc15;">● Solar:</span> <strong id="pieSolarPct">—%</strong></div>
+              <div><span style="color:#c084fc;">● Wind:</span> <strong id="pieWindPct">—%</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NEW: 24-Hour Harvest Intensity Heatmap Strip -->
+        <div class="card" style="margin-bottom:.85rem;">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="margin-bottom:2px;">🗓 24-Hour Harvest Intensity Profile</div>
+              <div style="font-size:.68rem;color:#64748b;">Gold = solar-dominant peak · Violet = wind-dominant gust · Slate = night/idle</div>
+            </div>
+            <span class="meta-chip" id="heatmapSummary">Peak Window: 11:00–15:00</span>
+          </div>
+          <div id="heatmap24" class="heatmap-24"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Power (mW) — Last 60 Samples</div>
+            <div class="ch"><canvas id="chartPower"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Current (mA) — Last 60 Samples</div>
+            <div class="ch"><canvas id="chartCurrent"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:.85rem;">
+          <div class="card-title">Source Voltage (V) — Last 60 Samples</div>
+          <div class="ch"><canvas id="chartVoltage"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Recent Telemetry Log (Last 50 Samples)</span>
+            <button class="btn" onclick="exportCSV()">↓ Export CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table class="rtable">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th style="color:#facc15;">Sol V</th>
+                  <th style="color:#facc15;">Sol mA</th>
+                  <th style="color:#facc15;">Sol mW</th>
+                  <th style="color:#c084fc;">Wind V</th>
+                  <th style="color:#c084fc;">Wind mA</th>
+                  <th style="color:#c084fc;">RPM</th>
+                  <th style="color:#4ade80;">Bat V</th>
+                  <th style="color:#4ade80;">SOC%</th>
+                  <th>Lux</th>
+                  <th>State</th>
+                </tr>
+              </thead>
+              <tbody id="readingsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════
+           PAGE 5: CONTROL & SIMULATOR
+           ══════════════════════════════════════════════════════ -->
+      <section id="page-controls" class="page">
+        <div class="grid-2">
+          <!-- Live Node Config & Remote Commands -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">📡 Remote Node Controls (Firebase /config.json)</span>
+            </div>
+            <div style="margin-bottom:1rem;">
+              <div style="display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:.35rem;">
+                <span>Push / Poll Interval</span>
+                <strong id="intervalLabel" class="num" style="color:#22d3ee;">10 s</strong>
+              </div>
+              <input type="range" id="intervalSlider" class="ctrl-slider" min="5" max="120" value="10" oninput="setIntervalKnob(this.value)"/>
+              <div style="display:flex;justify-content:space-between;font-size:.65rem;color:#64748b;margin-top:3px;">
+                <span>5 s (fast)</span><span>30 s</span><span>60 s</span><span>120 s</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.85rem;">
+              <button class="btn" onclick="sendCommand('force_track',1)">🧭 Force Solar Track</button>
+              <button class="btn btn-warn" onclick="sendCommand('park',1)">🌧 Park Gimbal (90°/90°)</button>
+              <button class="btn btn-purple" onclick="sendCommand('set_demo',1)">⚡ Enable Node Demo</button>
+              <button class="btn" onclick="sendCommand('set_demo',0)">🔋 Field Sleep Mode</button>
+              <button class="btn btn-warn" onclick="sendCommand('reboot',1)">↻ Reboot ESP32</button>
+            </div>
+            <div id="cmdStatus" style="font-size:.72rem;color:#94a3b8;">Commands queue into Firebase and execute on the node's next wake cycle.</div>
+          </div>
+
+          <!-- Interactive Viva Demo Overrides -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">🧪 Interactive Demo Override Studio</span>
+              <button class="btn btn-purple" onclick="switchMode('demo')">Activate Demo</button>
+            </div>
+            <p style="font-size:.72rem;color:#94a3b8;margin-bottom:.75rem;">
+              Drag sliders in Demo Mode to demonstrate tier transitions, wind cut-in, or rain parking live on every widget.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:.55rem;">
+              <label style="font-size:.72rem;display:flex;justify-content:space-between;">
+                <span>Simulated SOC %</span><strong id="simSocVal" class="num">78%</strong>
+              </label>
+              <input id="simSoc" type="range" class="ctrl-slider" min="5" max="100" value="78" oninput="applyCustomSim()"/>
+
+              <label style="font-size:.72rem;display:flex;justify-content:space-between;">
+                <span>Simulated Wind RPM</span><strong id="simRpmVal" class="num">840 RPM</strong>
+              </label>
+              <input id="simRpm" type="range" class="ctrl-slider" min="0" max="2400" step="20" value="840" oninput="applyCustomSim()"/>
+
+              <label style="font-size:.72rem;display:flex;justify-content:space-between;">
+                <span>Simulated Lux</span><strong id="simLuxVal" class="num">24500 lx</strong>
+              </label>
+              <input id="simLux" type="range" class="ctrl-slider" min="0" max="40000" step="250" value="24500" oninput="applyCustomSim()"/>
+
+              <label style="font-size:.72rem;display:flex;align-items:center;gap:.5rem;margin-top:.2rem;cursor:pointer;">
+                <input id="simRain" type="checkbox" onchange="applyCustomSim()"/>
+                <span>Simulate Rain Detected (Parks Gimbal 90°/90°)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fault Diagnostics Matrix -->
+        <div class="card" style="margin-bottom:.85rem;">
+          <div class="card-head">
+            <span class="card-title">🩺 Hardware Fault &amp; Safety Diagnostics</span>
+            <span id="diagWakeMeta" class="meta-chip num">Wake: — · Boot #— · Active — ms</span>
+          </div>
+          <div class="fault-grid" id="faultGrid">
+            <div class="fault-item" data-fault="OVER_TEMP"><span>OVER_TEMP (&gt;45 °C)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="SENSOR_FAULT"><span>SENSOR_FAULT (DS18B20)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="BROWNOUT"><span>BROWNOUT (Reset)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="COLD_CHARGE"><span>COLD_CHARGE (&lt;0 °C)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="WIFI_DEGRADED"><span>WIFI_DEGRADED</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="LOW_SOC"><span>LOW_SOC (&lt;15%)</span><strong class="fstat">OK</strong></div>
+          </div>
+        </div>
+
+        <!-- Raw JSON Payload Inspector -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">{ } Latest Raw Telemetry JSON</span>
+          </div>
+          <pre id="rawJson" class="json-box">Waiting for telemetry packet…</pre>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+
+<!-- Full-Screen Hardware Image Lightbox -->
+<div id="imgLightbox" class="lightbox" onclick="if(event.target===this) closeLightbox()">
+  <div class="lightbox-inner">
+    <div class="lightbox-head">
+      <span id="lightboxTitle">Hardware Visual</span>
+      <button class="btn" onclick="closeLightbox()">✕ Close</button>
     </div>
-
-    <!-- Battery (Preserved + SOC% & Tier Badge) -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">🔋 Battery</div>
-      <div class="kpi" id="kpiBattV" style="color:#4ade80;">—</div>
-      <div class="kpi-sub">V · <strong id="kpiSoc" style="color:#86efac;">—% SOC</strong></div>
-      <div class="pb"><div id="progBatt" class="pf" style="width:0%;background:#4ade80;"></div></div>
-      <div style="font-size:.68rem;margin-top:4px;">
-        <span id="kpiBattMa" style="font-weight:700;">—</span> mA
-      </div>
-      <div style="margin-top:6px;">
-        <span id="battBadge" class="badge b-idle">idle</span>
-        <span id="tierBadge" class="badge b-tier">T2</span>
-      </div>
-    </div>
-
-    <!-- Energy harvested (Preserved) -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">⚡ Energy Harvested</div>
-      <div style="margin-top:8px;">
-        <div style="font-size:1.3rem;font-weight:800;color:#facc15;" id="kpiSolarMwh">—</div>
-        <div style="font-size:.65rem;color:#64748b;">Solar mWh</div>
-      </div>
-      <div style="margin-top:10px;">
-        <div style="font-size:1.3rem;font-weight:800;color:#c084fc;" id="kpiWindMwh">—</div>
-        <div style="font-size:.65rem;color:#64748b;">Wind mWh</div>
-      </div>
-      <button id="resetBtn" onclick="resetEnergy()"
-        style="margin-top:12px;width:100%;padding:5px 0;
-               background:#1c0a00;color:#fb923c;
-               border:1px solid #c2410c;border-radius:.4rem;
-               font-size:.65rem;font-weight:700;cursor:pointer;
-               letter-spacing:.05em;transition:background .2s;">
-        ↺ Reset to 0
-      </button>
-      <div id="resetMsg" style="font-size:.6rem;color:#64748b;margin-top:4px;min-height:14px;"></div>
-    </div>
-
-    <!-- Load & shares (Preserved) -->
-    <div class="card" style="text-align:center;">
-      <div class="card-title">📊 Load · Shares</div>
-      <div class="kpi" id="kpiLoadMw" style="color:#22d3ee;">—</div>
-      <div class="kpi-sub">mW estimated load</div>
-      <div style="margin-top:10px;font-size:.7rem;">
-        ☀ <span id="shareBar"     style="font-weight:700;color:#facc15;">—</span>%
-        💨 <span id="shareWindBar" style="font-weight:700;color:#c084fc;">—</span>%
-      </div>
-      <div style="margin-top:6px;font-size:.65rem;color:#64748b;">
-        Seq# <span id="kpiSeq">—</span>
-      </div>
-    </div>
-
-  </div><!-- /g5 -->
-
-  <!-- ENHANCEMENT 1: LIVE ANIMATED SVG POWER-FLOW SCHEMATIC (V & mA Primary, mW Subtitle) -->
-  <div class="card" style="margin-bottom:.75rem;padding:.75rem 1rem;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem;">
-      <div class="card-title" style="margin-bottom:0;">Live System Flow (INA3221 3-Channel Topology)</div>
-      <span id="flowStatusText" style="font-size:.68rem;color:#94a3b8;">Waiting for telemetry…</span>
-    </div>
-    <div class="flow-wrap">
-      <svg class="flow-svg" viewBox="0 0 860 135" xmlns="http://www.w3.org/2000/svg">
-        <!-- Solar -->
-        <rect x="8" y="8" width="152" height="54" rx="8" fill="#1c1917" stroke="#facc15" stroke-width="1.4"/>
-        <text x="84" y="23" fill="#facc15" font-size="9.5" font-weight="700" text-anchor="middle">SOLAR (2×5V)</text>
-        <text id="svgSolarIv" x="84" y="40" fill="#f8fafc" font-size="12" font-weight="800" text-anchor="middle">— mA · — V</text>
-        <text id="svgSolarMw" x="84" y="54" fill="#94a3b8" font-size="9" text-anchor="middle">Power: — mW</text>
-
-        <!-- Wind -->
-        <rect x="8" y="74" width="152" height="54" rx="8" fill="#1e1b4b" stroke="#c084fc" stroke-width="1.4"/>
-        <text x="84" y="89" fill="#c084fc" font-size="9.5" font-weight="700" text-anchor="middle">VAWT + MT3608</text>
-        <text id="svgWindIv" x="84" y="106" fill="#f8fafc" font-size="12" font-weight="800" text-anchor="middle">— mA · — V</text>
-        <text id="svgWindMw" x="84" y="120" fill="#94a3b8" font-size="9" text-anchor="middle">Power: — mW</text>
-
-        <!-- Combiner + INA3221 -->
-        <rect x="228" y="26" width="160" height="82" rx="8" fill="#0d1526" stroke="#22d3ee" stroke-width="1.4"/>
-        <text x="308" y="45" fill="#22d3ee" font-size="10" font-weight="700" text-anchor="middle">1N5819 OR-ING + INA3221</text>
-        <text id="svgTotMa" x="308" y="69" fill="#4ade80" font-size="13.5" font-weight="800" text-anchor="middle">— mA IN</text>
-        <text id="svgTotMw" x="308" y="88" fill="#94a3b8" font-size="9.5" text-anchor="middle">Total: — mW · I2C 0x40</text>
-
-        <!-- TP4056 + 18650 -->
-        <rect x="456" y="26" width="166" height="82" rx="8" fill="#052e16" stroke="#4ade80" stroke-width="1.4"/>
-        <text x="539" y="45" fill="#4ade80" font-size="10" font-weight="700" text-anchor="middle">TP4056 + 18650 CELL</text>
-        <text id="svgBattIv" x="539" y="69" fill="#f8fafc" font-size="13" font-weight="800" text-anchor="middle">— V · — mA</text>
-        <text id="svgBattSoc" x="539" y="88" fill="#86efac" font-size="10" font-weight="700" text-anchor="middle">SOC —% · DW01A</text>
-
-        <!-- ESP32 + Cloud -->
-        <rect x="688" y="26" width="162" height="82" rx="8" fill="#0c1a2e" stroke="#60a5fa" stroke-width="1.4"/>
-        <text x="769" y="45" fill="#60a5fa" font-size="10" font-weight="700" text-anchor="middle">ESP32 + CLOUD</text>
-        <text id="svgLoad" x="769" y="69" fill="#f8fafc" font-size="13" font-weight="800" text-anchor="middle">— mW Load</text>
-        <text id="svgTierTxt" x="769" y="88" fill="#94a3b8" font-size="9.5" text-anchor="middle">Firebase RTDB</text>
-
-        <!-- Flow Lines -->
-        <path id="fSolar" d="M 160 35 L 194 35 L 194 55 L 228 55" fill="none" stroke="#facc15" stroke-width="2.2" class="flow-off"/>
-        <path id="fWind"  d="M 160 101 L 194 101 L 194 79 L 228 79" fill="none" stroke="#c084fc" stroke-width="2.2" class="flow-off"/>
-        <path id="fChg"   d="M 388 67 L 456 67" fill="none" stroke="#4ade80" stroke-width="2.4" class="flow-off"/>
-        <path id="fLoad"  d="M 622 67 L 688 67" fill="none" stroke="#22d3ee" stroke-width="2.2" class="flow-on"/>
-      </svg>
+    <div class="lightbox-body">
+      <img id="lightboxImg" src="" alt="Preview"/>
     </div>
   </div>
+</div>
 
-  <!-- ENHANCEMENT 2: SYSTEM STATUS / ALERT STRIP -->
-  <div id="alertStrip" class="alert-strip">
-    <span id="alertText"><strong>Status:</strong> Ready — listening on Firebase RTDB (or switch to Demo Mode to simulate).</span>
-    <span id="alertTime" style="color:#64748b;">—</span>
-  </div>
-
-  <!-- CHARTS ROW 1: Current + Voltage (Promoted to Top Row!) -->
-  <div class="g2">
-    <div class="card">
-      <div class="card-title">Current (mA) vs Time — last 60 samples</div>
-      <div class="ch"><canvas id="chartCurrent"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Voltage (V) vs Time — last 60 samples</div>
-      <div class="ch"><canvas id="chartVoltage"></canvas></div>
-    </div>
-  </div>
-
-  <!-- CHARTS ROW 2: Live Power + Battery Voltage (Both Original Graphs Preserved + 3.80V/3.30V Lines) -->
-  <div class="g2">
-    <div class="card">
-      <div class="card-title">Live Power (mW) — last 60 samples</div>
-      <div class="ch"><canvas id="chartPower"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Battery Voltage (V) — 3.80 V Plateau & 3.30 V Cutoff</div>
-      <div class="ch"><canvas id="chartBatt"></canvas></div>
-    </div>
-  </div>
-
-  <!-- INTERVAL KNOB + RECENT READINGS TABLE (Preserved + CSV Export) -->
-  <div class="g2" style="margin-bottom:.75rem;">
-
-    <!-- Interval knob card -->
-    <div class="card" style="display:flex;flex-direction:column;justify-content:center;">
-      <div class="card-title">⏱ Firebase Push Interval</div>
-      <div style="display:flex;align-items:center;gap:.75rem;margin-top:.5rem;">
-        <input type="range" id="intervalSlider" min="1" max="120" value="10"
-          oninput="setIntervalKnob(this.value)"
-          style="flex:1;accent-color:#22d3ee;cursor:pointer;"/>
-        <span id="intervalLabel"
-          style="font-size:1.1rem;font-weight:800;color:#22d3ee;min-width:40px;text-align:right;">
-          10 s
-        </span>
-      </div>
-      <div style="display:flex;justify-content:space-between;font-size:.6rem;color:#475569;margin-top:3px;">
-        <span>1 s</span><span>30 s</span><span>60 s</span><span>120 s</span>
-      </div>
-      <p style="font-size:.6rem;color:#64748b;margin-top:.6rem;">
-        Drag to change how often the ESP32 pushes to Firebase.<br/>
-        Dashboard polling automatically matches.
-      </p>
-    </div>
-
-    <!-- Recent readings table -->
-    <div class="card" style="overflow-x:auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.25rem;">
-        <div class="card-title" style="margin-bottom:0;">Recent Readings (last 10)</div>
-        <button class="csv-btn" onclick="exportCSV()">↓ Export CSV</button>
-      </div>
-      <table class="rtable">
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th class="col-s">Sol V</th>
-            <th class="col-s">Sol mA</th>
-            <th class="col-s">Sol mW</th>
-            <th class="col-w">Wind V</th>
-            <th class="col-w">Wind mA</th>
-            <th class="col-w">Wind mW</th>
-            <th class="col-b">Bat V</th>
-            <th class="col-b">Bat mA</th>
-            <th>State</th>
-          </tr>
-        </thead>
-        <tbody id="readingsBody"></tbody>
-      </table>
-    </div>
-
-  </div>
-
-</div><!-- /wrap -->
-
-<script>
-// ── Firebase config (Preserved verbatim) ─────────────────────
-const FB        = 'https://sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app';
-const LIVE      = `${FB}/sehin/node01/live.json`;
-const RESET_URL = `${FB}/sehin/node01/reset_energy.json`;
-const CONFIG_URL= `${FB}/sehin/node01/config.json`;
-
-let g_mode          = 'live';   // 'live' by default (preserves working behavior) or 'demo'
-let g_scenario      = 'midday';
-let g_pollIntervalS = 10;
-let g_pollTimer     = null;
-let g_demoSeq       = 0;
-let g_demoSolarMwh  = 655.0;
-let g_demoWindMwh   = 0.016;
-
-const SOLAR_MAX = 1000, WIND_MAX = 300;
-const BATT_MIN  = 3.0,  BATT_MAX = 4.2;
-const MAX_PTS   = 60;
-const MAX_ROWS  = 10;
-
-// ── Chart data arrays (All 4 Charts Preserved) ───────────────
-const labels   = [];
-const dSolar   = [], dWind   = [], dBatt  = [];
-const dSolarMa = [], dWindMa = [];
-const dSolarV  = [], dWindV  = [];
-const dPlat38  = [], dCut33  = [];
-
-const BASE = {
-  responsive: true, maintainAspectRatio: false,
-  animation: { duration: 0 },
-  plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } },
-  scales: {
-    x: { ticks: { color: '#475569', font: { size: 9 } }, grid: { color: '#1f2d40' } },
-    y: { ticks: { color: '#475569', font: { size: 9 } }, grid: { color: '#1f2d40' } }
-  }
-};
-
-// 1. Current chart
-const cCurrent = new Chart(document.getElementById('chartCurrent'), {
-  type: 'line', data: { labels, datasets: [
-    { label:'Solar mA', data:dSolarMa, borderColor:'#facc15',
-      backgroundColor:'rgba(250,204,21,.08)', fill:true, tension:.3, pointRadius:2 },
-    { label:'Wind mA',  data:dWindMa,  borderColor:'#c084fc',
-      backgroundColor:'rgba(192,132,252,.08)', fill:true, tension:.3, pointRadius:2 }
-  ]}, options: BASE
-});
-
-// 2. Voltage chart
-const cVoltage = new Chart(document.getElementById('chartVoltage'), {
-  type: 'line', data: { labels, datasets: [
-    { label:'Solar V', data:dSolarV, borderColor:'#eab308',
-      backgroundColor:'rgba(234,179,8,.06)', tension:.3, pointRadius:2 },
-    { label:'Wind V',  data:dWindV,  borderColor:'#a855f7',
-      backgroundColor:'rgba(168,85,247,.06)', tension:.3, pointRadius:2 }
-  ]}, options: BASE
-});
-
-// 3. Power chart
-const cPower = new Chart(document.getElementById('chartPower'), {
-  type: 'line', data: { labels, datasets: [
-    { label:'Solar mW', data:dSolar, borderColor:'#facc15',
-      backgroundColor:'rgba(250,204,21,.08)', tension:.3, pointRadius:2 },
-    { label:'Wind mW',  data:dWind,  borderColor:'#c084fc',
-      backgroundColor:'rgba(192,132,252,.08)', tension:.3, pointRadius:2 }
-  ]}, options: BASE
-});
-
-// 4. Battery voltage chart (with 3.80V plateau & 3.30V cutoff guides)
-const cBatt = new Chart(document.getElementById('chartBatt'), {
-  type: 'line', data: { labels, datasets: [
-    { label:'V_batt', data:dBatt, borderColor:'#4ade80',
-      backgroundColor:'rgba(74,222,128,.08)', fill:true, tension:.3, pointRadius:2 },
-    { label:'3.80 V Plateau', data:dPlat38, borderColor:'#facc15',
-      borderDash:[5,5], borderWidth:1.1, pointRadius:0 },
-    { label:'3.30 V Cutoff',  data:dCut33,  borderColor:'#f87171',
-      borderDash:[4,4], borderWidth:1.1, pointRadius:0 }
-  ]}, options: { ...BASE, scales: { x: BASE.scales.x,
-    y: { ...BASE.scales.y, min: 3.0, max: 4.3 } } }
-});
-
-function pushChart(d) {
-  const t = new Date().toLocaleTimeString();
-  labels.push(t);
-  dSolar.push(parseFloat(d.solar?.mw  ?? 0));
-  dWind.push( parseFloat(d.wind?.mw   ?? 0));
-  dBatt.push( parseFloat(d.battery?.v ?? 0));
-  dSolarMa.push(parseFloat(d.solar?.ma ?? 0));
-  dWindMa.push( parseFloat(d.wind?.ma  ?? 0));
-  dSolarV.push( parseFloat(d.solar?.v  ?? 0));
-  dWindV.push(  parseFloat(d.wind?.v   ?? 0));
-  dPlat38.push(3.80);
-  dCut33.push(3.30);
-  if (labels.length > MAX_PTS) {
-    [labels,dSolar,dWind,dBatt,dSolarMa,dWindMa,dSolarV,dWindV,dPlat38,dCut33]
-      .forEach(a=>a.shift());
-  }
-  cCurrent.update('none');
-  cVoltage.update('none');
-  cPower.update('none');
-  cBatt.update('none');
-}
-
-// ── DOM & BMS helpers ────────────────────────────────────────
-const $  = id => document.getElementById(id);
-const st = (id,v) => { const e=$(id); if(e) e.textContent = v; };
-const sb = (id,pct,col) => {
-  const e=$(id); if(!e) return;
-  e.style.width = Math.min(100,Math.max(0,pct))+'%';
-  if(col) e.style.background = col;
-};
-
-function ocvToSoc(v) {
-  const tbl = [[4.20,100],[3.95,75],[3.75,50],[3.60,25],[3.30,0]];
-  if (v >= 4.20) return 100;
-  if (v <= 3.30) return 0;
-  for (let i=0; i<tbl.length-1; i++) {
-    const [vh,sh]=tbl[i], [vl,sl]=tbl[i+1];
-    if (v <= vh && v >= vl) return sl + ((v - vl)/(vh - vl))*(sh - sl);
-  }
-  return 50;
-}
-
-function getTier(soc, v) {
-  if (v < 3.30) return 'T6 HIB';
-  if (soc >= 80) return 'T1 FULL';
-  if (soc >= 50) return 'T2 NORM';
-  if (soc >= 30) return 'T3 ECO';
-  if (soc >= 15) return 'T4 LOW';
-  return 'T5 CRIT';
-}
-
-// ── Recent readings table ────────────────────────────────────
-const readings = [];
-function pushReading(d) {
-  const t = new Date().toLocaleTimeString();
-  const bs = d.battery?.state ?? 'idle';
-  const stateColor = bs==='charging'?'#4ade80':bs==='discharging'?'#fb923c':'#64748b';
-  readings.unshift({
-    t,
-    sV:  parseFloat(d.solar?.v    ?? 0).toFixed(2),
-    sMa: parseFloat(d.solar?.ma   ?? 0).toFixed(1),
-    sMw: parseFloat(d.solar?.mw   ?? 0).toFixed(1),
-    wV:  parseFloat(d.wind?.v     ?? 0).toFixed(2),
-    wMa: parseFloat(d.wind?.ma    ?? 0).toFixed(1),
-    wMw: parseFloat(d.wind?.mw    ?? 0).toFixed(1),
-    bV:  parseFloat(d.battery?.v  ?? 0).toFixed(3),
-    bMa: parseFloat(d.battery?.ma ?? 0).toFixed(1),
-    bs, stateColor
-  });
-  if (readings.length > MAX_ROWS) readings.pop();
-  const tbody = $('readingsBody');
-  if (!tbody) return;
-  tbody.innerHTML = readings.map(r => `
-    <tr>
-      <td>${r.t}</td>
-      <td class="col-s">${r.sV}</td>
-      <td class="col-s">${r.sMa}</td>
-      <td class="col-s">${r.sMw}</td>
-      <td class="col-w">${r.wV}</td>
-      <td class="col-w">${r.wMa}</td>
-      <td class="col-w">${r.wMw}</td>
-      <td class="col-b">${r.bV}</td>
-      <td style="color:${r.bMa>=0?'#4ade80':'#fb923c'}">${r.bMa}</td>
-      <td style="color:${r.stateColor}">${r.bs}</td>
-    </tr>`).join('');
-}
-
-function exportCSV() {
-  if (!readings.length) return;
-  const hdr = 'Time,Sol_V,Sol_mA,Sol_mW,Wind_V,Wind_mA,Wind_mW,Bat_V,Bat_mA,State\n';
-  const body = readings.map(r => `${r.t},${r.sV},${r.sMa},${r.sMw},${r.wV},${r.wMa},${r.wMw},${r.bV},${r.bMa},${r.bs}`).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([hdr + body], { type:'text/csv' }));
-  a.download = `sehin_readings_${Date.now()}.csv`;
-  a.click();
-}
-
-// ── Render KPI cards + SVG Flow + Alert Strip ────────────────
-function render(d) {
-  const sMa = parseFloat(d.solar?.ma ?? 0);
-  const sMw = parseFloat(d.solar?.mw ?? 0);
-  const sV  = parseFloat(d.solar?.v  ?? 0);
-  st('kpiSolarMa',    sMa.toFixed(1));
-  st('kpiSolarV',     sV.toFixed(2));
-  st('kpiSolarPwr',   'Power: ' + sMw.toFixed(1) + ' mW');
-  st('kpiSolarShare', parseFloat(d.solar_share_pct ?? 0).toFixed(1));
-  sb('progSolar', sMw/SOLAR_MAX*100, '#facc15');
-
-  const wMa  = parseFloat(d.wind?.ma    ?? 0);
-  const wMw  = parseFloat(d.wind?.mw    ?? 0);
-  const wV   = parseFloat(d.wind?.v     ?? 0);
-  const wRaw = parseFloat(d.wind?.raw_v ?? 0);
-  st('kpiWindMa',    wMa.toFixed(1));
-  st('kpiWindV',     wV.toFixed(2));
-  st('kpiWindPwr',   'Power: ' + wMw.toFixed(1) + ' mW');
-  st('kpiWindRaw',   wRaw.toFixed(3));
-  sb('progWind', wMw/WIND_MAX*100, '#c084fc');
-
-  const bV  = parseFloat(d.battery?.v  ?? 0);
-  const bMa = parseFloat(d.battery?.ma ?? 0);
-  const soc = ocvToSoc(bV);
-  const tier = getTier(soc, bV);
-  st('kpiBattV',  bV.toFixed(3));
-  st('kpiBattMa', bMa.toFixed(1));
-  st('kpiSoc',    soc.toFixed(0) + '% SOC');
-  st('tierBadge', tier);
-  sb('progBatt', (bV-BATT_MIN)/(BATT_MAX-BATT_MIN)*100,
-     bV>3.7?'#4ade80':bV>3.5?'#facc15':'#f87171');
-  const e = $('kpiBattMa'); if(e) e.style.color = bMa>=0?'#4ade80':'#f87171';
-
-  const bs = d.battery?.state ?? 'idle';
-  const bb = $('battBadge');
-  if(bb){ bb.textContent = bs;
-    bb.className = 'badge ' +
-      (bs==='charging'?'b-charging':bs==='discharging'?'b-discharging':'b-idle'); }
-
-  st('kpiSolarMwh', parseFloat(d.solar_mwh ?? 0).toFixed(4));
-  st('kpiWindMwh',  parseFloat(d.wind_mwh  ?? 0).toFixed(4));
-
-  const loadMw = parseFloat(d.load_mw ?? 0);
-  st('kpiLoadMw',    loadMw.toFixed(1));
-  st('shareBar',     parseFloat(d.solar_share_pct ?? 0).toFixed(1));
-  st('shareWindBar', parseFloat(d.wind_share_pct  ?? 0).toFixed(1));
-  st('kpiSeq',       d.seq ?? '—');
-
-  // Update SVG Flow
-  const totMa = sMa + wMa, totMw = sMw + wMw;
-  st('svgSolarIv', `${sMa.toFixed(1)} mA · ${sV.toFixed(2)} V`);
-  st('svgSolarMw', `Power: ${sMw.toFixed(1)} mW`);
-  st('svgWindIv',  `${wMa.toFixed(1)} mA · ${wV.toFixed(2)} V`);
-  st('svgWindMw',  `Power: ${wMw.toFixed(1)} mW`);
-  st('svgTotMa',   `${totMa.toFixed(1)} mA IN`);
-  st('svgTotMw',   `Total: ${totMw.toFixed(1)} mW · I2C 0x40`);
-  st('svgBattIv',  `${bV.toFixed(3)} V · ${bMa>=0?'+':''}${bMa.toFixed(1)} mA`);
-  st('svgBattSoc', `SOC ${soc.toFixed(1)}% · ${tier}`);
-  st('svgLoad',    `${loadMw.toFixed(1)} mW Load`);
-  st('svgTierTxt', g_mode === 'demo' ? 'Demo Simulator' : 'Firebase RTDB');
-  st('flowStatusText', `Combined: ${totMa.toFixed(1)} mA (${totMw.toFixed(1)} mW)`);
-  $('fSolar').setAttribute('class', sMa > 1.0 ? 'flow-on' : 'flow-off');
-  $('fWind').setAttribute('class',  wMa > 0.5 ? 'flow-on' : 'flow-off');
-  $('fChg').setAttribute('class',   totMa > 1.0 ? 'flow-on' : 'flow-off');
-
-  // Alert Strip
-  const strip = $('alertStrip');
-  const nowStr = new Date().toLocaleTimeString();
-  st('alertTime', nowStr);
-  if (bV > 0 && bV < 3.30) {
-    strip.className = 'alert-strip crit';
-    $('alertText').innerHTML = `<strong>CRITICAL (T6 HIBERNATE):</strong> Battery ${bV.toFixed(3)} V below 3.30 V cutoff — load shedding active.`;
-  } else if (soc < 15) {
-    strip.className = 'alert-strip crit';
-    $('alertText').innerHTML = `<strong>LOW SOC (${soc.toFixed(0)}%):</strong> Entering Tier 5 Critical Sleep — MOSFET peripheral cutoff engaged.`;
-  } else if (wRaw > 0.4 && wRaw < 2.0 && wMa < 0.5) {
-    strip.className = 'alert-strip warn';
-    $('alertText').innerHTML = `<strong>WIND CUT-IN:</strong> Turbine raw voltage ${wRaw.toFixed(2)} V is below MT3608 ~2.0 V start threshold; Solar supplying ${parseFloat(d.solar_share_pct??0).toFixed(0)}%.`;
-  } else {
-    strip.className = 'alert-strip';
-    $('alertText').innerHTML = `<strong>NOMINAL (${tier}):</strong> Solar ${sMa.toFixed(1)} mA @ ${sV.toFixed(2)} V · Wind ${wMa.toFixed(1)} mA @ ${wV.toFixed(2)} V · Battery ${bs}.`;
-  }
-
-  st('uptimeEl', `Uptime ${d.uptime_s ?? 0}s`);
-  st('lastSeen', nowStr);
-
-  pushChart(d);
-  pushReading(d);
-}
-
-// ── Demo Simulator ───────────────────────────────────────────
-function demoTick() {
-  g_demoSeq++;
-  const j = a => (Math.random() - 0.5) * a;
-  let sV, sMa, wV, wMa, wRaw, bV, bMa, bs;
-  if (g_scenario === 'midday') {
-    sV = 3.95 + j(0.06); sMa = 52.0 + j(6);
-    wV = 4.16 + j(0.12); wMa = 5.5 + j(1.2); wRaw = 4.48 + j(0.2);
-    bV = 3.880 + Math.min(0.04, g_demoSeq * 0.001); bMa = 48.0 + j(4); bs = 'charging';
-  } else if (g_scenario === 'windy') {
-    sV = 3.35 + j(0.08); sMa = 14.0 + j(3);
-    wV = 4.82 + j(0.15); wMa = 26.0 + j(5); wRaw = 4.92 + j(0.25);
-    bV = 3.790 + j(0.008); bMa = 21.0 + j(4); bs = 'charging';
-  } else {
-    sV = 0.35; sMa = 0.0; wV = 0.28; wMa = 0.0; wRaw = 1.15 + j(0.2);
-    bV = 3.440 + j(0.005); bMa = -9.2 + j(1.5); bs = 'discharging';
-  }
-  const sMw = sV * sMa, wMw = wV * wMa, tot = sMw + wMw;
-  g_demoSolarMwh += sMw / 3600;
-  g_demoWindMwh  += wMw / 3600;
-  render({
-    seq: g_demoSeq, uptime_s: g_demoSeq * 2,
-    solar: { v: sV, ma: sMa, mw: sMw },
-    wind:  { v: wV, ma: wMa, mw: wMw, raw_v: wRaw },
-    battery: { v: bV, ma: bMa, state: bs },
-    solar_mwh: g_demoSolarMwh, wind_mwh: g_demoWindMwh,
-    solar_share_pct: tot > 0.1 ? (sMw / tot * 100) : 0,
-    wind_share_pct:  tot > 0.1 ? (wMw / tot * 100) : 0,
-    load_mw: Math.max(12, tot - (bV * Math.max(0, bMa)))
-  });
-}
-
-function switchMode(next) {
-  g_mode = next;
-  if (g_pollTimer) clearInterval(g_pollTimer);
-  $('btnLive').className = 'mbtn ' + (next === 'live' ? 'active-live' : '');
-  $('btnDemo').className = 'mbtn ' + (next === 'demo' ? 'active-demo' : '');
-  $('demoBar').className = 'demo-bar ' + (next === 'demo' ? 'show' : '');
-  const p = $('connPill');
-  if (next === 'demo') {
-    if (p) { p.textContent = '● Demo Mode'; p.className = 'pill p-demo'; }
-    demoTick();
-    g_pollTimer = setInterval(demoTick, 1500);
-  } else {
-    if (p) { p.textContent = '● Connecting…'; p.className = 'pill p-offline'; }
-    g_pollTimer = setInterval(poll, g_pollIntervalS * 1000);
-    poll();
-  }
-}
-
-function setScenario(sc) {
-  g_scenario = sc;
-  document.querySelectorAll('.sc-btn').forEach(b => b.classList.toggle('active', b.dataset.sc === sc));
-  demoTick();
-}
-
-// ── Reset energy accumulators (Preserved) ────────────────────
-async function resetEnergy() {
-  if (g_mode === 'demo') {
-    g_demoSolarMwh = 0; g_demoWindMwh = 0;
-    st('resetMsg', '✓ Demo accumulators reset');
-    setTimeout(() => st('resetMsg', ''), 3000);
-    return;
-  }
-  const btn = $('resetBtn');
-  const msg = $('resetMsg');
-  if (btn) { btn.disabled = true; btn.textContent = '…sending'; }
-  try {
-    const r = await fetch(RESET_URL, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true'
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    if (msg) { msg.textContent = '✓ Reset sent — clears on next cycle'; msg.style.color = '#4ade80'; }
-    setTimeout(() => { if(msg) msg.textContent = ''; }, 4000);
-  } catch(err) {
-    if (msg) { msg.textContent = '✗ Failed — check Firebase rules'; msg.style.color = '#f87171'; }
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '↺ Reset to 0'; }
-  }
-}
-
-// ── Stale watchdog (Preserved) ───────────────────────────────
-let g_last = 0;
-setInterval(() => {
-  if (g_mode !== 'live' || !g_last) return;
-  const p = $('connPill'); if(!p) return;
-  const staleMs = g_pollIntervalS * 3500;
-  if(Date.now()-g_last > staleMs && p.classList.contains('p-live')) {
-    p.textContent = '⚠ Stale'; p.className = 'pill p-stale';
-  }
-}, 5000);
-
-// ── Interval knob (Preserved) ────────────────────────────────
-async function setIntervalKnob(s) {
-  s = Math.max(1, Math.min(120, parseInt(s, 10)));
-  const lbl = $('intervalLabel');
-  if(lbl) lbl.textContent = s + ' s';
-  g_pollIntervalS = s;
-  if (g_mode === 'live') {
-    try {
-      await fetch(CONFIG_URL, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ push_interval_s: s })
-      });
-    } catch(e) { console.warn('[SEHIN] config write:', e.message); }
-    if(g_pollTimer) clearInterval(g_pollTimer);
-    g_pollTimer = setInterval(poll, s * 1000);
-  }
-}
-
-// ── Poll Firebase (Preserved) ────────────────────────────────
-async function poll() {
-  if (g_mode !== 'live') return;
-  const p = $('connPill');
-  try {
-    const r = await fetch(LIVE+'?nc='+Date.now(), { cache:'no-store' });
-    if(!r.ok) throw new Error(`HTTP ${r.status}`);
-    const data = await r.json();
-    if(!data) throw new Error('null');
-    g_last = Date.now();
-    if(p){ p.textContent='● Live'; p.className='pill p-live'; }
-    render(data);
-  } catch(err) {
-    if(p){ p.textContent='● Offline'; p.className='pill p-offline'; }
-  }
-}
-
-// Default to Live Firebase (identical to your working dashboard)
-g_pollTimer = setInterval(poll, g_pollIntervalS * 1000);
-poll();
-</script>
+<script src="./app.js"></script>
 </body>
 </html>

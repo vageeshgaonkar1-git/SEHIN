@@ -4,6 +4,8 @@
 // ============================================================
 
 #include "mqtt_client.h"
+#include "../../include/config.h"
+#if ENABLE_MQTT
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -233,7 +235,7 @@ void SehinMqttClient::publishAlerts(const TelemetryPacket& pkt,
 }
 
 // ── Poll commands (500 ms window) ────────────────────────────
-void SehinMqttClient::pollCommands(uint16_t& last_cmd_id,
+void SehinMqttClient::pollCommands(uint32_t& last_cmd_id,
                                     uint8_t& demo_override) {
     uint32_t deadline = millis() + 500;
     s_cmd_pending = false;
@@ -288,13 +290,13 @@ void SehinMqttClient::disconnect() {
 
 // ── Full cycle ───────────────────────────────────────────────
 bool SehinMqttClient::publishCycle(TelemetryPacket& pkt,
-                                    uint16_t& last_cmd_id,
+                                    uint32_t& last_cmd_id,
                                     uint32_t* last_alert_ts,
                                     uint8_t& demo_override) {
     if (!connectWifi())  return false;
     if (!connectMqtt())  { disconnect(); return false; }
 
-    uint32_t now_s = millis() / 1000;   // coarse uptime
+    uint32_t now_s = pkt.uptime_s;
 
     publishTelemetry(pkt);
     publishAlerts(pkt, last_alert_ts, now_s);
@@ -302,3 +304,4 @@ bool SehinMqttClient::publishCycle(TelemetryPacket& pkt,
     disconnect();
     return true;
 }
+#endif

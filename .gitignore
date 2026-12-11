@@ -27,3 +27,8 @@ package-lock.json
 
 # Logs
 *.log
+
+# Archives & Python cache
+*.zip
+__pycache__/
+*.pyc

@@ -8,7 +8,7 @@
 //      Ch 1 → Solar  (at CN3791 MPPT charger input)
 //      Ch 2 → Wind   (at TP4056 charger input)
 //      Ch 3 → Battery (shunt in-line; + = charging)
-//    GPIO 39 → Wind turbine raw voltage via 1:2 resistor divider
+//    GPIO 35 → Wind turbine raw voltage via 3:1 resistor divider
 //
 //  ── CYCLE BEHAVIOUR ──────────────────────────────────────────
 //    Every second  : read all sensors, accumulate mWh, serial log
@@ -31,8 +31,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  CHANGE THESE TWO LINES TO YOUR HOTSPOT                 ║
 // ╚══════════════════════════════════════════════════════════╝
-#define WIFI_SSID     "Alan"
-#define WIFI_PASSWORD "alanjoy252005"
+#define WIFI_SSID     "YOUR_HOTSPOT_SSID"
+#define WIFI_PASSWORD "YOUR_HOTSPOT_PASSWORD"
 
 // ── Firebase (do not change) ─────────────────────────────────
 #define FB_HOST        "sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -52,7 +52,8 @@
 #define PIN_SDA       21
 #define PIN_SCL       22
 #define INA_ADDR      0x40
-#define WIND_ADC_PIN  39   // turbine raw voltage via 1:2 resistor divider
+#define WIND_ADC_PIN      35    // turbine raw voltage via 3:1 resistor divider
+#define WIND_DIVIDER_MULT 3.0f  // 3:1 resistor divider multiplier
 
 // ═════════════════════════════════════════════════════════════
 //  INA3221 helpers
@@ -80,11 +81,11 @@ float shuntMa(int ch) {
     return raw * 0.4f;
 }
 
-// Wind turbine voltage: 16-sample ADC avg × 2 (undo 1:2 divider)
+// Wind turbine voltage: 16-sample ADC avg × 3 (undo 3:1 divider)
 float windRawV() {
     uint32_t sum = 0;
     for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(WIND_ADC_PIN);
-    return (sum / 16.0f) * 2.0f / 1000.0f;
+    return (sum / 16.0f) * WIND_DIVIDER_MULT / 1000.0f;
 }
 
 // ═════════════════════════════════════════════════════════════

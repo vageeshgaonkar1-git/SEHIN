@@ -11,21 +11,41 @@
 static Servo g_servo_az;
 static Servo g_servo_el;
 
-// ── LDR read (8-sample average, corrected for offset) ────────
+// ── LDR read (8-sample average, polarity + offset corrected) ─
 void SolarTracker::readLdrs(int& N, int& S, int& E, int& W) {
     // SENS_PWR already HIGH at this point (driven in main.cpp)
     int sN=0, sS=0, sE=0, sW=0;
     for (int i = 0; i < 8; i++) {
         sN += analogRead(PIN_LDR_NORTH);
         sS += analogRead(PIN_LDR_SOUTH);
+        #if ENABLE_DUAL_AXIS
         sE += analogRead(PIN_LDR_EAST);
         sW += analogRead(PIN_LDR_WEST);
+        #endif
         delayMicroseconds(500);
     }
-    N = (sN / 8) - LDR_OFFSET_N;
-    S = (sS / 8) - LDR_OFFSET_S;
-    E = (sE / 8) - LDR_OFFSET_E;
-    W = (sW / 8) - LDR_OFFSET_W;
+    int avgN = sN / 8;
+    int avgS = sS / 8;
+    int avgE = sE / 8;
+    int avgW = sW / 8;
+    #if LDR_ACTIVE_LOW
+    // LM393 modules output lower ADC when brighter → invert so higher = brighter
+    avgN = 4095 - avgN;
+    avgS = 4095 - avgS;
+    #if ENABLE_DUAL_AXIS
+    avgE = 4095 - avgE;
+    avgW = 4095 - avgW;
+    #endif
+    #endif
+    N = avgN - LDR_OFFSET_N;
+    S = avgS - LDR_OFFSET_S;
+    #if ENABLE_DUAL_AXIS
+    E = avgE - LDR_OFFSET_E;
+    W = avgW - LDR_OFFSET_W;
+    #else
+    E = 0;
+    W = 0;
+    #endif
 }
 
 // ── Rail control ─────────────────────────────────────────────
@@ -62,7 +82,9 @@ void SolarTracker::park() {
     Serial.println("[TRACKER] Parking panel (rain/storm)");
     railOn();
     moveServo(PIN_SERVO_AZ, 0, PARK_AZ_DEG, AZ_MIN_DEG, AZ_MAX_DEG);
+    #if ENABLE_DUAL_AXIS
     moveServo(PIN_SERVO_EL, 0, PARK_EL_DEG, EL_MIN_DEG, EL_MAX_DEG);
+    #endif
     railOff();
 }
 
@@ -72,7 +94,9 @@ void SolarTracker::goHome() {
     Serial.println("[TRACKER] Dusk-home: moving to east-facing pose");
     railOn();
     moveServo(PIN_SERVO_AZ, 0, HOME_AZ_DEG, AZ_MIN_DEG, AZ_MAX_DEG);
+    #if ENABLE_DUAL_AXIS
     moveServo(PIN_SERVO_EL, 0, HOME_EL_DEG, EL_MIN_DEG, EL_MAX_DEG);
+    #endif
     railOff();
     _home_done_tonight = true;
 }
@@ -82,7 +106,9 @@ void SolarTracker::update(const EnvSnapshot& env,
                            const PowerSnapshot& power,
                            SleepTier tier,
                            float& az, float& el,
-                           bool can_move) {
+                           bool can_move,
+                           uint32_t vawt_rpm) {
+    (void)power;
     // ── Dusk-home check ──────────────────────────────────────
     #if ENABLE_DUSK_HOME
     if (env.lux < LUX_NIGHT && !_home_done_tonight) {
@@ -104,9 +130,16 @@ void SolarTracker::update(const EnvSnapshot& env,
         return;
     }
     #if WIND_STOW_RPM > 0
-    if (power.wind.current_ma > 0 /* use RPM from wind_monitor */ ) {
-        // Wind stow handled in main.cpp; just return
+    if (vawt_rpm >= WIND_STOW_RPM) {
+        Serial.printf("[TRACKER] High wind (%lu RPM >= %d) — stowing\n",
+                      (unsigned long)vawt_rpm, (int)WIND_STOW_RPM);
+        if (can_move) park();
+        az = PARK_AZ_DEG;
+        el = PARK_EL_DEG;
+        return;
     }
+    #else
+    (void)vawt_rpm;
     #endif
 
     // ── Gating ───────────────────────────────────────────────
@@ -118,8 +151,14 @@ void SolarTracker::update(const EnvSnapshot& env,
     int N, S, E, W;
     readLdrs(N, S, E, W);
 
+    #if ENABLE_DUAL_AXIS
     int err_az = AZ_SIGN * (E - W);
     int err_el = EL_SIGN * (N - S);
+    #else
+    // Single-axis mode: 2 wired LDRs on GPIO 32 (Left) & GPIO 33 (Right) drive Azimuth
+    int err_az = AZ_SIGN * (N - S);
+    int err_el = 0;
+    #endif
 
     Serial.printf("[TRACKER] LDR N=%d S=%d E=%d W=%d | err_az=%d err_el=%d\n",
                   N, S, E, W, err_az, err_el);
@@ -149,8 +188,13 @@ void SolarTracker::update(const EnvSnapshot& env,
         if (step < MAX_STEPS_PER_WAKE - 1) {
             delay(50);
             readLdrs(N, S, E, W);
+            #if ENABLE_DUAL_AXIS
             err_az = AZ_SIGN * (E - W);
             err_el = EL_SIGN * (N - S);
+            #else
+            err_az = AZ_SIGN * (N - S);
+            err_el = 0;
+            #endif
         }
     }
 
