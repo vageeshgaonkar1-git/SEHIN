@@ -26,8 +26,10 @@ void setup() {
     Serial.println("=== SEHIN Hall RPM bench ===");
     Serial.printf("Magnets/rev=%d\n", MAGNETS_PER_REV);
 
+    #if PIN_HALL_PWR >= 0
     pinMode(PIN_HALL_PWR, OUTPUT);
     digitalWrite(PIN_HALL_PWR, HIGH);
+    #endif
     delay(SENSOR_SETTLE_MS);
 
     pinMode(PIN_HALL_DO, INPUT);

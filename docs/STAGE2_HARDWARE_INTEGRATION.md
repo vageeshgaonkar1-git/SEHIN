@@ -37,7 +37,7 @@
 | `GPIO 21` (`SDA`) | `INA3221` (`0x40`), `BH1750` (`0x23`), opt. `OLED` (`0x3C`) | Always-on `3.3 V` | Never connect I2C `GND` through `FR120N` MOSFET. | 
 | `GPIO 22` (`SCL`) | Same I2C bus | Always-on `3.3 V` | `100 kHz` default clock. | 
 | `GPIO 32–35` (`ADC1`) | `LDR` North (`32`), South (`33`), East (`34`), West (`35`) | `ADC1` only | **Never move to `ADC2`** (Wi-Fi disables `ADC2`). | 
-| `GPIO 35` (`ADC1_7`) | Wind node `W` via `3:1` resistor divider | Input-only | Measures raw turbine voltage (`0–9.9 V` range, `× 3.0` in firmware). | 
+| `GPIO 39` (`ADC1_3`) | Wind node `W` via `1:2` resistor divider | Input-only | Measures raw turbine voltage (`0–6.6 V` range, `× 2.0` in firmware). | 
 | `GPIO 18` / `GPIO 19` | `MG90S` Azimuth (`18`) & Elevation (`19`) signal | `FR120N` switched `5 V` | Move one servo at a time; detach PWM after `350 ms`. | 
 | `GPIO 25` | `FR120N` MOSFET `PWM/IN` gate | `100 kΩ` pull-down to `GND` | `HIGH` = Servos ON; `LOW` = Load Shed / Deep Sleep. | 
 | `GPIO 27` | `A3144` Hall Sensor `DO` | `3.3 V` (`GPIO 17` or `3V3`) | `FALLING` edge ISR (`2 ms` software debounce). | 

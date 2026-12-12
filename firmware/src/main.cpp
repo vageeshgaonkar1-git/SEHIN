@@ -189,18 +189,25 @@ void setup() {
     Serial.println("\n[SEHIN] ======== WAKE ========");
     wdFeed();
 
-    // 0. Release deep-sleep GPIO hold on servo switch so railOn() works
+    // 0. Release deep-sleep GPIO hold on servo switch (if wired)
+    #if PIN_SERVO_SW >= 0
     gpio_hold_dis(static_cast<gpio_num_t>(PIN_SERVO_SW));
     gpio_deep_sleep_hold_dis();
-
     pinMode(PIN_SERVO_SW, OUTPUT);
     digitalWrite(PIN_SERVO_SW, LOW);
+    #endif
+    #if PIN_SENS_PWR >= 0
     pinMode(PIN_SENS_PWR, OUTPUT);
     digitalWrite(PIN_SENS_PWR, LOW);
+    #endif
+    #if PIN_HALL_PWR >= 0
     pinMode(PIN_HALL_PWR, OUTPUT);
     digitalWrite(PIN_HALL_PWR, LOW);
+    #endif
+    #if PIN_RAIN_PWR >= 0
     pinMode(PIN_RAIN_PWR, OUTPUT);
     digitalWrite(PIN_RAIN_PWR, LOW);
+    #endif
 
     analogSetAttenuation(ADC_11db);
 
@@ -221,9 +228,15 @@ void setup() {
     g_power.begin();
     g_env.begin();
 
+    #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, HIGH);
+    #endif
+    #if PIN_HALL_PWR >= 0
     digitalWrite(PIN_HALL_PWR, HIGH);
+    #endif
+    #if PIN_RAIN_PWR >= 0
     digitalWrite(PIN_RAIN_PWR, HIGH);
+    #endif
     delay(SENSOR_SETTLE_MS);
 
     g_bms.startTempConversion();   // async (~750 ms)
@@ -250,8 +263,12 @@ void setup() {
     float batt_temp_c = g_bms.readTemp();
     g_pkt.battery.temp_c = batt_temp_c;
 
+    #if PIN_HALL_PWR >= 0
     digitalWrite(PIN_HALL_PWR, LOW);
+    #endif
+    #if PIN_RAIN_PWR >= 0
     digitalWrite(PIN_RAIN_PWR, LOW);
+    #endif
 
     // 4. Cold-boot init or restore RTC SOC & integrate sleep window
     float dt_sleep_s = 0.0f;
@@ -332,7 +349,9 @@ void setup() {
                          rtc.az_deg, rtc.el_deg, can_move,
                          g_pkt.harvesting.vawt_rpm);
     }
+    #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, LOW);
+    #endif
 
     // 10. Compute autonomy & populate telemetry packet
     snap.solar_mwh = rtc.solar_mwh;
@@ -409,12 +428,16 @@ void setup() {
             } else if (cmd == RemoteCmd::FORCE_TRACK) {
                 bool can_move = !g_pkt.faults.over_temp &&
                                 snap.batt.voltage_v >= SERVO_MIN_BATT_V;
+                #if PIN_SENS_PWR >= 0
                 digitalWrite(PIN_SENS_PWR, HIGH);
                 delay(SENSOR_SETTLE_MS);
+                #endif
                 g_tracker.update(g_pkt.environment, snap, SleepTier::FULL,
                                  rtc.az_deg, rtc.el_deg, can_move,
                                  g_pkt.harvesting.vawt_rpm);
+                #if PIN_SENS_PWR >= 0
                 digitalWrite(PIN_SENS_PWR, LOW);
+                #endif
             } else if (cmd == RemoteCmd::REBOOT) {
                 rtc.sleep_epoch_us = rtcEpochUs();
                 saveRtc();

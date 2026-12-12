@@ -104,7 +104,7 @@ PowerSnapshot PowerMonitor::readAll() {
     s.batt.current_ma  = static_cast<float>(BATT_CURRENT_SIGN) * channelCurrentMa(3);
     s.batt.power_mw    = s.batt.voltage_v * s.batt.current_ma;
 
-    // Raw wind turbine voltage on GPIO 35 (3:1 resistor divider)
+    // Raw wind turbine voltage on GPIO 39 (1:2 resistor divider)
     uint32_t raw_mv_sum = 0;
     for (int i = 0; i < 16; i++) {
         raw_mv_sum += analogReadMilliVolts(PIN_WIND_RAW);

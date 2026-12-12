@@ -197,9 +197,11 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     JsonObject env = doc["environment"].to<JsonObject>();
     env["lux"]     = roundTo(p.environment.lux, 10.0f);
     env["raining"] = p.environment.raining;
-    #if ENABLE_BME280
+    #if ENABLE_BME280 || ENABLE_DHT22
     env["temp_c"]       = roundTo(p.environment.temp_c, 10.0f);
     env["humidity_pct"] = roundTo(p.environment.humidity_pct, 10.0f);
+    #endif
+    #if ENABLE_BME280
     env["pressure_hpa"] = roundTo(p.environment.pressure_hpa, 10.0f);
     #endif
 

@@ -78,7 +78,7 @@ struct PowerSnapshot {
     PowerChannel solar;   // Ch1: solar input
     PowerChannel wind;    // Ch2: wind boost output
     PowerChannel batt;    // Ch3: battery (+ = charging)
-    float wind_raw_v      = 0.0f;  // GPIO 35 raw turbine voltage (3:1 divider)
+    float wind_raw_v      = 0.0f;  // GPIO 39 raw turbine voltage (1:2 divider)
     float solar_share_pct = 0.0f;
     float wind_share_pct  = 0.0f;
     float solar_mwh       = 0.0f;
@@ -97,8 +97,8 @@ struct HarvestSnapshot {
 struct EnvSnapshot {
     float lux         = 0.0f;
     bool  raining     = false;
-    float temp_c      = 25.0f;   // BME280 (optional)
-    float humidity_pct= 0.0f;    // BME280 (optional)
+    float temp_c      = 25.0f;   // DHT22 / BME280
+    float humidity_pct= 0.0f;    // DHT22 / BME280
     float pressure_hpa= 0.0f;    // BME280 (optional)
 };
 

@@ -50,18 +50,24 @@ void SolarTracker::readLdrs(int& N, int& S, int& E, int& W) {
 
 // ── Rail control ─────────────────────────────────────────────
 void SolarTracker::railOn() {
+    #if PIN_SERVO_SW >= 0
     pinMode(PIN_SERVO_SW, OUTPUT);
     digitalWrite(PIN_SERVO_SW, HIGH);
     delay(20);   // allow high-side switch + cap to settle
+    #endif
 }
 
 void SolarTracker::railOff() {
     // Detach servos and set signal pins high-Z before switching off
     if (g_servo_az.attached()) g_servo_az.detach();
+    #if ENABLE_DUAL_AXIS
     if (g_servo_el.attached()) g_servo_el.detach();
-    pinMode(PIN_SERVO_AZ, INPUT);
     pinMode(PIN_SERVO_EL, INPUT);
+    #endif
+    pinMode(PIN_SERVO_AZ, INPUT);
+    #if PIN_SERVO_SW >= 0
     digitalWrite(PIN_SERVO_SW, LOW);
+    #endif
 }
 
 // ── Move one servo ───────────────────────────────────────────

@@ -20,7 +20,7 @@
 ## Visual Preview
 
 <p align="center">
-  <img src="./assets/block_diagram.png" alt="SEHIN Current-Status Functional Architecture separating Stage 1 Built modules from Stage 2 Pending modules" width="96%"/>
+  <img src="./assets/block_diagram.png" alt="SEHIN Updated Minimalistic Architecture (Stages 1–3, USB-Powered Bench Build, MQ-135 Omitted)" width="96%"/>
 </p>
 
 > [!TIP]
@@ -59,13 +59,14 @@
 
 ```mermaid
 flowchart LR
-    SP["2x 5V Solar Panels"] -->|1N5819| INA["INA3221 (0x40)"]
-    VAWT["Stationary VAWT"] -->|1N5819 + 470uF + 5.1V Zener| MT["MT3608 Boost (>2V)"] -->|1N5819| INA
-    INA --> TP["TP4056 (DW01A)"] --> BAT["18650 Li-ion (3.7V)"]
-    BAT --> REG["MP1584 3.3V Buck + FR120N Switch"] --> ESP["ESP32-WROOM-32"]
-    INA -.->|I2C 0x40| ESP
-    ENV["4x LDR + BH1750 + DS18B20 + A3144 + Rain"] -.-> ESP
-    ESP -->|Wi-Fi HTTPS / TLS MQTT| CLOUD["Firebase RTDB & sehin.vercel.app"]
+    SP["2x 5V Solar Panels (Parallel)"] -->|D1 1N5819 + Ch1| OR["Hybrid OR-ing (TP4056 IN+)"]
+    VAWT["Stationary VAWT"] -->|D2 + 470uF + 5.1V Zener + MT3608 + Ch2 + D3| OR
+    OR --> TP["TP4056 + 18650 (Ch3, B- Guard)"]
+    USB["USB 5V >= 1A Rail"] -->|3.3V Bus + VIN Servo| ESP["ESP32-WROOM-32"]
+    INA["INA3221 (I2C 0x40) + Node W 1:2 (GPIO 39)"] -.-> ESP
+    ENV["BH1750 + DS18B20 (4) + DHT22 (16) + Rain (17)"] -.-> ESP
+    TRK["1-Axis Tracker: 2x LDR (32,33) + MG90S (18)"] <-.-> ESP
+    ESP -->|I2C 0x3C + Wi-Fi HTTPS| CLOUD["0.96 OLED + Firebase & sehin.vercel.app"]
 ```
 
 <details>
@@ -81,18 +82,18 @@ flowchart LR
 ## Hardware & Pin Mapping
 
 > [!IMPORTANT]
-> `firmware/include/pins.h` is the single source of truth for all GPIOs. All analog sensors (`4x LDR`, `Wind Raw ADC`) are strictly pinned to **ADC1 (`GPIO 32–39`)** because ESP32 **ADC2** is disabled whenever Wi-Fi is active.
+> `firmware/include/pins.h` (PlatformIO) and `firmware/arduino_ide/SEHIN_Arduino_IDE/SEHIN_Arduino_IDE.ino` (Arduino IDE) share the exact **Stages 1–3 USB-powered pin map** (Stage 4 `MQ-135`/`FR120N` intentionally omitted). All analog sensors (`LDR 1/2`, `Wind Raw ADC`) stay strictly on **ADC1 (`GPIO 32–39`)** so Wi-Fi never blocks ADC reads.
 
 | Subsystem | Component / Module | ESP32 Pin / I2C Addr | Current Status |
 | :--- | :--- | :--- | :---: |
 | **Power Monitor** | `INA3221` 3-Channel High-Side Monitor | `I2C 0x40` (`GPIO 21/22`) | ✅ Stage 1 Built |
-| **Solar Path** | `2 × 5 V` Panels (Parallel) + `1N5819` | `INA3221 Ch1` | ✅ Stage 1 Built |
-| **Wind Path** | Stationary `VAWT` + `1N5819` + `470 µF` + `5.1 V` Zener + `MT3608` | `INA3221 Ch2` + `GPIO 35` | ✅ Stage 1 Built |
-| **Storage & BMS** | `18650` Li-ion + `TP4056` (`DW01A`) | `INA3221 Ch3` | ✅ Stage 1 Built |
-| **Solar Tracker** | `4 × LM393 LDR` (`AO`) + `2 × MG90S` Servos | `GPIO 32–35` / `GPIO 18–19` | 🔜 Stage 2 |
-| **Load Switch** | `FR120N` / High-Side Switch (`AO3401A`) | `GPIO 25` (`HIGH = ON`) | 🔜 Stage 2 |
-| **Wind RPM** | `A3144` Hall-Effect Sensor + Neodymium Magnet | `GPIO 27` (`FALLING` ISR) | 🔜 Stage 2 |
-| **Safety & Env** | `DS18B20` (`GPIO 4`), `BH1750` (`0x23`), `Rain` (`GPIO 26`) | 1-Wire / I2C / Digital | 🔜 Stage 2 |
+| **Solar Path** | `2 × 5 V` Panels (Parallel) + `D1 (1N5819)` | `INA3221 Ch1` | ✅ Stage 1 Built |
+| **Wind Path** | `VAWT` + `D2` + `470 µF` + `5.1 V` Zener + `MT3608 (5 V)` + `D3` | `INA3221 Ch2` + `GPIO 39` (`1:2` divider) | ✅ Stage 1 Built |
+| **Storage & BMS** | `18650` Li-ion (`B−` protected) + `TP4056` (`DW01A`) | `INA3221 Ch3` | ✅ Stage 1 Built |
+| **Local UI & Lux** | `0.96" OLED SSD1306` + `BH1750` Lux Sensor | `I2C 0x3C` & `0x23` (`GPIO 21/22`) | ✅ Stage 2 Integrated |
+| **Temp & Rain** | `DS18B20` (`4.7 kΩ` pull-up), `DHT22`, `Rain DO` | `GPIO 4`, `GPIO 16`, `GPIO 17` | ✅ Stage 2 Integrated |
+| **1-Axis Tracker** | `2 × LM393 LDR` (`AO`) + `MG90S` Servo (`VIN` + `470 µF`) | `GPIO 32, 33` / `GPIO 18` | ✅ Stage 3 Integrated |
+| **Optional Future** | `A3144` Hall RPM / 2nd `MT3608` Battery Rail / 2nd Axis | `GPIO 27` / `GPIO 19, 34, 35` | 🔜 Optional Add-on |
 
 ---
 
@@ -106,7 +107,7 @@ flowchart LR
 | `T4 LOW_POWER` | `15% <= SOC < 30%` | `1800 s` wake; servo rail OFF, essential telemetry only | `WARN` |
 | `T5 CRITICAL` | `SOC < 15%` | `3600 s` wake; `FR120N` load cutoff, low-SOC heartbeat | `CRITICAL` |
 | `T6 HIBERNATE` | `V_batt < 3.30 V` (at rest) | `6 h` deep sleep until battery recovers `>= 3.50 V` | `CRITICAL` |
-| `RAIN` | `GPIO 26 == LOW` | Parks solar gimbal flat (`90°/90°`), publishes rain alert | `WARN` |
+| `RAIN` | `GPIO 17 == LOW` | Parks solar panel flat (`90°`), publishes rain alert | `WARN` |
 | `OVER_TEMP` | `DS18B20 > 45.0 °C` | Latches fault & sheds peripheral rail until `< 40.0 °C` | `CRITICAL` |
 
 ---
@@ -158,11 +159,13 @@ flowchart LR
    ```bash
    pio run -d firmware -e bench_i2c -t upload
    ```
-4. Flash either the **Stage 1 Firebase Logger** (`firmware/bench/firebase_logger/firebase_logger.ino`) or the **Full Modular Firmware**:
-   ```bash
-   pio run -d firmware -e esp32dev_demo -t upload   # 10 s demo cycles
-   pio run -d firmware -e esp32dev -t upload        # Field 5-tier sleep
-   ```
+4. Flash using **Arduino IDE** (recommended for USB bench demo) or **PlatformIO**:
+   - **Arduino IDE (Single-File Stages 1–3):** Open `firmware/arduino_ide/SEHIN_Arduino_IDE/SEHIN_Arduino_IDE.ino`, install the 7 libraries listed in its `README.md`, set `WIFI_SSID`/`WIFI_PASSWORD`, select **ESP32 Dev Module**, and click **Upload**.
+   - **PlatformIO (Modular Deep-Sleep Firmware):**
+     ```bash
+     pio run -d firmware -e esp32dev_demo -t upload   # 10 s demo cycles
+     pio run -d firmware -e esp32dev -t upload        # Field 5-tier sleep
+     ```
 
 ---
 
@@ -170,7 +173,8 @@ flowchart LR
 
 | Path | Purpose |
 | :--- | :--- |
-| `firmware/src/` | Modular C++17 ESP32 firmware (`main.cpp`, `power/`, `harvesting/`, `sensors/`, `comms/`, `ui/`) |
+| `firmware/arduino_ide/` | Ready-to-upload Arduino IDE sketch (`SEHIN_Arduino_IDE.ino`) for Stages 1–3 on USB power |
+| `firmware/src/` | Modular C++17 PlatformIO ESP32 firmware (`main.cpp`, `power/`, `harvesting/`, `sensors/`, `comms/`, `ui/`) |
 | `firmware/lib/core_logic/` | Hardware-independent SOC model, 5-tier hysteresis policy & RPM math (PC unit-testable) |
 | `firmware/bench/` | Standalone bring-up sketches (`firebase_logger.ino`, `i2c_scanner`, `servos_ldr`, `hall_rpm`) |
 | `firmware/test/` | Unity native unit tests executed automatically by `.github/workflows/firmware-ci.yml` |
@@ -192,11 +196,11 @@ flowchart LR
 
 ---
 
-## Stage 2 Build Roadmap
+## Next Build Roadmap
 
-1. **Power Path & Surge Buffering:** Integrate `15 F, 2.7 V` supercapacitors (in series with balancing resistors) or `2200 µF` low-ESR electrolytic buffer, `MP1584` `3.3 V` buck, and `FR120N` MOSFET load switch on `GPIO 25`.
-2. **Solar Tracking & Environmental Sensors:** Wire `4 × LDR` (`AO` on `GPIO 32–35`), `2 × MG90S` servos (`GPIO 18–19`), `BH1750` (`0x23`), `DS18B20` (`GPIO 4`), `Raindrop` (`GPIO 26`), and `A3144` Hall RPM (`GPIO 27`) with hub magnet.
-3. **Full Firmware Cutover:** Replace `firebase_logger.ino` with `pio run -d firmware -e esp32dev_demo`, validate deep-sleep current (`Stage 2`), and run a 24-hour soak test (`Stage 4`).
+1. **Optional Wind RPM (`A3144`):** Wire `A3144 DO` to `GPIO 27` (`VCC → 3V3`, `GND → GND`) and set `#define ENABLE_HALL_RPM 1` in `SEHIN_Arduino_IDE.ino`.
+2. **Autonomous Battery Power Rail:** Add a second `MT3608` (`TP4056 OUT+ → MT3608 → 1N5819 → ESP32 VIN`) plus optional `2 × 2.7 V` series supercapacitors (`100 kΩ` balancing resistors) to run completely unplugged from USB.
+3. **Optional Dual-Axis Expansion:** Add the second `MG90S` on `GPIO 19` and two more LDRs on `GPIO 34/35`, then flip `#define ENABLE_DUAL_AXIS 1` in `firmware/include/config.h`.
 
 ---
 

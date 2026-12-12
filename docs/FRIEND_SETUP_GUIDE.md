@@ -107,7 +107,7 @@ The firmware needs one library: **ArduinoJson 7.x**
 ║   SEHIN  Firebase Logger       ║
 ╚════════════════════════════════╝
 [INA3221] configured
-[ADC] GPIO35 → 11 dB attenuation
+[ADC] GPIO39 → 11 dB attenuation
 [WiFi] Connecting to Alan......... connected  IP=192.168.x.x
 
 [SEHIN] Logging every 1 s …

@@ -1,8 +1,7 @@
 #pragma once
 // ============================================================
 //  SEHIN — env_sensors.h
-//  BH1750 lux, Raindrop (GPIO-powered), optional BME280.
-//  Owner: Member 2 — Harvesting, Sensors & Actuators
+//  BH1750 lux, Raindrop (GPIO 17), DHT22 (GPIO 16), optional BME280.
 // ============================================================
 
 #include "../../include/types.h"
@@ -28,6 +27,7 @@ public:
 private:
     bool _bh1750_ok  = false;
     bool _bme280_ok  = false;
+    bool _dht_ok     = false;
     bool _rain_prev  = false;
     uint8_t _dry_count = 0;
 };

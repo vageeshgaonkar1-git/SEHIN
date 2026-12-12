@@ -9,6 +9,11 @@
 #include "../../include/pins.h"
 #include "../../include/config.h"
 
+#if ENABLE_DHT22
+#include <DHT.h>
+static DHT g_dht(PIN_DHT22, DHT22);
+#endif
+
 #if ENABLE_BME280
 #include <Adafruit_BME280.h>
 static Adafruit_BME280 g_bme;
@@ -27,9 +32,17 @@ bool EnvSensors::begin() {
         Serial.println("[ENV] BH1750 not found");
     }
 
-    // Raindrop power pin
+    // Raindrop sensor (GPIO 17 DO; powered directly from 3V3 if PIN_RAIN_PWR < 0)
+    #if PIN_RAIN_PWR >= 0
     pinMode(PIN_RAIN_PWR, OUTPUT);
-    pinMode(PIN_RAIN_DO,  INPUT);
+    #endif
+    pinMode(PIN_RAIN_DO, INPUT);
+
+    #if ENABLE_DHT22
+    g_dht.begin();
+    _dht_ok = true;
+    Serial.printf("[ENV] DHT22 ready on GPIO %d\n", PIN_DHT22);
+    #endif
 
     #if ENABLE_BME280
     if (g_bme.begin(I2C_ADDR_BME280, &Wire)) {
@@ -56,22 +69,20 @@ void EnvSensors::read(EnvSnapshot& env) {
         env.lux = 0.0f;
     }
 
-    // ── Raindrop (GPIO-powered, active-LOW when wet) ──────────
-    // RAIN_PWR is already HIGH from main.cpp
+    // ── Raindrop (active-LOW when wet) ───────────────────────
     bool wet_reading = (digitalRead(PIN_RAIN_DO) == LOW);
 
     if (wet_reading) {
         env.raining = true;
         _dry_count  = 0;
     } else {
-        // Clear rain only after RAIN_CLEAR_CYCLES consecutive dry reads
         if (_rain_prev) {
             _dry_count++;
             if (_dry_count >= RAIN_CLEAR_CYCLES) {
                 env.raining = false;
                 _dry_count  = 0;
             } else {
-                env.raining = true;   // still counting dry cycles
+                env.raining = true;
             }
         } else {
             env.raining = false;
@@ -79,24 +90,34 @@ void EnvSensors::read(EnvSnapshot& env) {
     }
     _rain_prev = env.raining;
 
+    // ── DHT22 (GPIO 16) ──────────────────────────────────────
+    #if ENABLE_DHT22
+    if (_dht_ok) {
+        float t = g_dht.readTemperature();
+        float h = g_dht.readHumidity();
+        if (!isnan(t)) env.temp_c = t;
+        if (!isnan(h)) env.humidity_pct = h;
+    }
+    #endif
+
     // ── BME280 (optional) ────────────────────────────────────
     #if ENABLE_BME280
     if (_bme280_ok) {
         g_bme.takeForcedMeasurement();
-        env.temp_c      = g_bme.readTemperature();
-        env.humidity_pct= g_bme.readHumidity();
-        env.pressure_hpa= g_bme.readPressure() / 100.0f;
+        env.temp_c       = g_bme.readTemperature();
+        env.humidity_pct = g_bme.readHumidity();
+        env.pressure_hpa = g_bme.readPressure() / 100.0f;
     }
     #endif
 
-    Serial.printf("[ENV] lux=%.1f rain=%d\n", env.lux, (int)env.raining);
+    Serial.printf("[ENV] lux=%.1f rain=%d T=%.1fC RH=%.1f%%\n",
+                  env.lux, (int)env.raining, env.temp_c, env.humidity_pct);
 }
 
 void EnvSensors::powerDown() {
     if (_bh1750_ok) {
         Wire.beginTransmission(I2C_ADDR_BH1750);
-        Wire.write(0x00);  // power-down
+        Wire.write(0x00);
         Wire.endTransmission();
     }
-    // BME280 goes to sleep automatically in forced mode
 }

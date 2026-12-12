@@ -27,6 +27,10 @@
 #define ENABLE_BME280        0
 #endif
 
+#ifndef ENABLE_DHT22
+#define ENABLE_DHT22         1   // DHT22 on GPIO 16
+#endif
+
 #ifndef ENABLE_MQ135
 #define ENABLE_MQ135         0   // removed from baseline (H8)
 #endif
@@ -45,7 +49,7 @@
 #endif
 
 #ifndef WIND_DIVIDER_RATIO
-#define WIND_DIVIDER_RATIO   3.0f // 3:1 resistor divider on GPIO 35 (PIN_WIND_RAW)
+#define WIND_DIVIDER_RATIO   2.0f // 1:2 equal-resistor divider on GPIO 39 (PIN_WIND_RAW)
 #endif
 
 // ── LDR / tracker ────────────────────────────────────────────

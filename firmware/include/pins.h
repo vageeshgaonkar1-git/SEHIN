@@ -4,6 +4,7 @@
 //  SINGLE SOURCE OF TRUTH for all GPIO assignments and I2C
 //  addresses.  Human-readable mirror: hardware/pinout/esp32_pinout.md
 //  pins.h WINS on any conflict with that document.
+//  Aligned with: "Full Connections with ESP32 on USB" (Stages 1-3, Stage 4 MQ-135 skipped)
 // ============================================================
 
 // ── I²C bus (all devices, 100 kHz default) ──────────────────
@@ -13,42 +14,42 @@
 // ── I²C device addresses ────────────────────────────────────
 #define I2C_ADDR_INA3221  0x40
 #define I2C_ADDR_BH1750   0x23
-#define I2C_ADDR_BME280   0x76   // SDO → GND
+#define I2C_ADDR_BME280   0x76   // SDO → GND (optional)
 #define I2C_ADDR_OLED     0x3C
 
 // ── LDR quadrant (ADC1 only — ADC2 unusable with Wi-Fi) ─────
-#define PIN_LDR_NORTH     32    // ADC1_4
-#define PIN_LDR_SOUTH     33    // ADC1_5
-#define PIN_LDR_EAST      34    // ADC1_6  input-only, no pull-up
-#define PIN_LDR_WEST      39    // ADC1_3  input-only, no pull-up (moved from 35 to free GPIO 35 for wind ADC)
+//    Stage 3 uses 2 LDRs on GPIO 32 (Left) & GPIO 33 (Right) powered from 3V3
+#define PIN_LDR_NORTH     32    // ADC1_4 — LDR 1 AO (Left / North)
+#define PIN_LDR_SOUTH     33    // ADC1_5 — LDR 2 AO (Right / South)
+#define PIN_LDR_EAST      34    // ADC1_6 — optional 4-LDR dual-axis (input-only)
+#define PIN_LDR_WEST      35    // ADC1_7 — optional 4-LDR dual-axis (input-only)
 
 // ── Servo outputs ────────────────────────────────────────────
+//    Stage 3: MG90S red → ESP32 VIN, brown → GND, orange → GPIO 18
 #define PIN_SERVO_AZ      18    // azimuth  MG90S, 50 Hz PWM
-#define PIN_SERVO_EL      19    // elevation MG90S, 50 Hz PWM
+#define PIN_SERVO_EL      19    // elevation MG90S (optional dual-axis)
 
-// ── High-side servo-rail switch (AO3401A + 2N7002) ──────────
-//    HIGH = rail ON; 100 kΩ pull-down keeps rail OFF at boot
-#define PIN_SERVO_SW      25
+// ── Switched power rails (-1 = wired directly to 3V3 / VIN) ─
+#define PIN_SERVO_SW      -1    // Stage 4 FR120N skipped; servo powered from VIN
+#define PIN_HALL_PWR      -1    // Powered from 3V3 if A3144 is added
+#define PIN_RAIN_PWR      -1    // Rain board VCC wired directly to 3V3
+#define PIN_SENS_PWR      -1    // LDR modules VCC wired directly to 3V3
 
-// ── Hall RPM sensor (A3144 on HALL_PWR) ─────────────────────
+// ── Hall RPM sensor (optional A3144) ─────────────────────────
 #define PIN_HALL_DO       27    // A3144 digital output, FALLING ISR
-#define PIN_HALL_PWR      17    // 3.3 V supply for A3144 module
 
-// ── Temperature sensor ───────────────────────────────────────
-#define PIN_DS18B20       4     // 1-Wire DQ, 4.7 kΩ pull-up
+// ── Temperature & humidity sensors ───────────────────────────
+#define PIN_DS18B20       4     // 1-Wire DQ, 4.7 kΩ pull-up to 3V3
+#define PIN_DHT22         16    // DHT22 DATA (10 kΩ pull-up to 3V3 if bare 4-pin)
 
 // ── Raindrop sensor ──────────────────────────────────────────
-#define PIN_RAIN_DO       26    // module DO (active-LOW when wet)
-#define PIN_RAIN_PWR      16    // 3.3 V supply for raindrop module
+#define PIN_RAIN_DO       17    // Rain board DO (leave AO unconnected; poll mode)
 
-// ── Switched sensor power (LDR dividers) ────────────────────
-#define PIN_SENS_PWR      23    // HIGH only while sampling LDRs
+// ── Wind turbine raw ADC (1:2 resistor divider on GPIO 39) ──
+//    Hardware: Node W (5.1 V Zener) → R1 → GPIO 39 → R2 → GND (two equal resistors)
+//    Multiply ADC millivolts × WIND_DIVIDER_RATIO (2.0) to recover actual voltage.
+#define PIN_WIND_RAW      39    // ADC1_3 — input-only, no pull-up
 
-// ── Wind turbine raw ADC (3:1 resistor divider on GPIO 35) ──
-//    Hardware: turbine W node → 3:1 voltage divider → GPIO 35
-//    Multiply ADC millivolts × WIND_DIVIDER_RATIO (3.0) to recover actual voltage.
-//    GPIO 35 is ADC1_7, input-only, no pull-up.
-#define PIN_WIND_RAW      35    // ADC1_7 — turbine raw voltage via 3:1 divider
-
-// ── Reserved / unused ────────────────────────────────────────
-#define PIN_RESERVED_36   36    // was MQ-135; removed from baseline (H8)
+// ── Reserved / skipped Stage 4 ───────────────────────────────
+#define PIN_RESERVED_25   25    // Skipped Stage 4 FR120N SIG
+#define PIN_RESERVED_36   36    // Skipped Stage 4 MQ-135 AO

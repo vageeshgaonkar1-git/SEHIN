@@ -31,18 +31,28 @@ void SleepMgr::armAndSleep(uint32_t interval_s, bool use_ext0,
     pinMode(PIN_HALL_DO, INPUT);
 
     // ── Drive servo-rail LOW and hold through deep sleep ─────
+    #if PIN_SERVO_SW >= 0
     gpio_set_level(static_cast<gpio_num_t>(PIN_SERVO_SW), 0);
     gpio_hold_en(static_cast<gpio_num_t>(PIN_SERVO_SW));
     gpio_deep_sleep_hold_en();
+    #endif
 
     // ── Set servo signal pins to INPUT (high-Z) ───────────────
     pinMode(PIN_SERVO_AZ, INPUT);
+    #if ENABLE_DUAL_AXIS
     pinMode(PIN_SERVO_EL, INPUT);
+    #endif
 
-    // ── Ensure sensor-power pins are LOW ──────────────────────
+    // ── Ensure switched sensor-power pins (if wired) are LOW ──
+    #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, LOW);
+    #endif
+    #if PIN_HALL_PWR >= 0
     digitalWrite(PIN_HALL_PWR, LOW);
+    #endif
+    #if PIN_RAIN_PWR >= 0
     digitalWrite(PIN_RAIN_PWR, LOW);
+    #endif
 
     // ── Configure wake sources ───────────────────────────────
     esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(interval_s) * 1000000ULL);
