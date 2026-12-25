@@ -2,6 +2,7 @@
 //  SEHIN — sleep_mgr.cpp
 // ============================================================
 
+#include <Wire.h>
 #include "sleep_mgr.h"
 #include <Arduino.h>
 #include <esp_sleep.h>

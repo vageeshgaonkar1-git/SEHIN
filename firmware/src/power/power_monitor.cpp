@@ -121,8 +121,19 @@ PowerSnapshot PowerMonitor::readAll() {
         s.wind_share_pct  = 0.0f;
     }
 
-    // Load estimate (signed battery power, clamped ≥ 0)
-    s.load_mw = SocModel::computeLoadMw(s.solar.power_mw, s.wind.power_mw,
+    // Ch2 reference current cross-check
+    #if !WIND_CHARGES_BATTERY
+    if (s.wind.voltage_v > 0.05f && WIND_LOAD_OHMS > 1.0f) {
+        float expected_ma = (s.wind.voltage_v * 1000.0f) / WIND_LOAD_OHMS;
+        Serial.printf("[WIND] Ch2=%.2fV %.1fmA (calc %.1fmA @ %.1f Ohm) raw=%.2fV\n",
+                      s.wind.voltage_v, s.wind.current_ma, expected_ma,
+                      (float)WIND_LOAD_OHMS, s.wind_raw_v);
+    }
+    #endif
+
+    // Load estimate
+    float wind_for_load_mw = WIND_CHARGES_BATTERY ? s.wind.power_mw : 0.0f;
+    s.load_mw = SocModel::computeLoadMw(s.solar.power_mw, wind_for_load_mw,
                                         s.batt.voltage_v, s.batt.current_ma);
 
     return s;

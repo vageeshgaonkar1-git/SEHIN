@@ -336,7 +336,7 @@ html, body {
   color: var(--muted);
 }
 
-.kpi-lg { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+.kpi-lg { font-size: clamp(1.25rem, 1.75vw, 1.7rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.08; }
 .kpi-md { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
 .kpi-sub { font-size: 0.72rem; color: var(--soft); margin-top: 0.3rem; }
 

@@ -41,6 +41,13 @@ float BmsGuard::readTemp() {
 
 void BmsGuard::evaluate(const PowerSnapshot& snap, float temp_c,
                          FaultFlags& faults) {
+    // ── Battery removed / open holder ────────────────────────
+    if (snap.batt.voltage_v < BATT_REMOVED_V) {
+        faults.batt_removed = true;
+        Serial.printf("[BMS] BATT_REMOVED: Vbatt %.3f V < %.2f V\n",
+                      snap.batt.voltage_v, (float)BATT_REMOVED_V);
+    }
+
     // ── Sensor fault ─────────────────────────────────────────
     if (temp_c <= -126.0f || temp_c == 85.0f) {
         faults.sensor_fault = true;

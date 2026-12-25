@@ -35,6 +35,7 @@ public:
 
 private:
     bool connectWifi();
+    void syncNtpIfNeeded();
     void disconnectWifi();
 
     void makeUrl(char* out, size_t out_len, const char* path) const;
@@ -45,6 +46,7 @@ private:
     void publishAlerts(const TelemetryPacket& pkt,
                        uint32_t* last_alert_ts,
                        uint32_t now_uptime_s);
+    void publishChargingMilestone(const TelemetryPacket& pkt);
     void checkResetFlag(bool& reset_energy_out);
     void fetchConfigAndCommands(uint32_t& last_cmd_id,
                                 uint8_t& demo_override,

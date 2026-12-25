@@ -6,6 +6,8 @@ firmware/.piolibdeps/
 # Real secrets — NEVER commit these
 firmware/include/secrets.h
 cloud/dashboard/config.js
+cloud/telegram_bot/bot_config.json
+cloud/telegram_bot/bot_state.json
 
 # Environment
 .env

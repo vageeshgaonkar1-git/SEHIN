@@ -53,6 +53,18 @@
 #endif
 
 // ── LDR / tracker ────────────────────────────────────────────
+#ifndef WIND_CHARGES_BATTERY
+#define WIND_CHARGES_BATTERY 0    // 0 = isolated Ch2 telemetry path; 1 = wind summed into battery charge model
+#endif
+
+#ifndef WIND_LOAD_OHMS
+#define WIND_LOAD_OHMS       180.0f // Reference load resistance (Ohm) for Ch2 current cross-check
+#endif
+
+#ifndef ENABLE_SOLAR_TRACKER
+#define ENABLE_SOLAR_TRACKER 0    // 0 = legacy step tracker disabled (using LiveTracker or disconnected); 1 = legacy step tracker
+#endif
+
 #ifndef ENABLE_DUAL_AXIS
 #define ENABLE_DUAL_AXIS     0    // 0 = 1-axis (2 LDRs on GPIO 32/33 + AZ servo on GPIO 18); 1 = full 4-LDR dual-axis
 #endif
@@ -162,6 +174,38 @@
 
 #ifndef BATT_RESUME_V
 #define BATT_RESUME_V        3.50f
+#endif
+
+#ifndef BATT_REMOVED_V
+#define BATT_REMOVED_V       1.50f    // below this → battery removed / open holder
+#endif
+
+#ifndef ENV_TEMP_MAX_C
+#define ENV_TEMP_MAX_C       42.0f    // extreme ambient heat alert (DHT22)
+#endif
+
+#ifndef ENV_TEMP_MIN_C
+#define ENV_TEMP_MIN_C       5.0f     // extreme ambient cold alert (DHT22)
+#endif
+
+#ifndef ENV_HUM_MAX_PCT
+#define ENV_HUM_MAX_PCT      85.0f    // high humidity condensation risk (DHT22)
+#endif
+
+#ifndef ENV_HUM_MIN_PCT
+#define ENV_HUM_MIN_PCT      15.0f    // extreme dry alert (DHT22)
+#endif
+
+#ifndef NTP_GMT_OFFSET_S
+#define NTP_GMT_OFFSET_S     19800L   // UTC+5:30 (IST); adjust for your timezone
+#endif
+
+#ifndef NTP_SERVER_1
+#define NTP_SERVER_1         "pool.ntp.org"
+#endif
+
+#ifndef NTP_SERVER_2
+#define NTP_SERVER_2         "time.nist.gov"
 #endif
 
 #ifndef SERVO_MIN_BATT_V

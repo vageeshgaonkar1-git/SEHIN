@@ -44,9 +44,10 @@
 // ── Timing ───────────────────────────────────────────────────
 // Push interval is adjustable from the dashboard (1–120 s).
 // Default 10 s; dashboard writes config/push_interval_s to Firebase.
-#define PUSH_DEFAULT_S  10
-#define PUSH_MIN_S       1
-#define PUSH_MAX_S     120
+#define PUSH_DEFAULT_S       10
+#define PUSH_MIN_S            1
+#define PUSH_MAX_S          120
+#define WIND_CHARGES_BATTERY  0   // 0 = isolated Ch2 path; 1 = wind summed into load_mw
 
 // ── Hardware pins ────────────────────────────────────────────
 #define PIN_SDA       21
@@ -207,7 +208,8 @@ size_t buildJson(char* buf, size_t bufLen, uint32_t uptime) {
     doc["solar_mwh"] = roundf(g_solar_mWh * 10000.0f) / 10000.0f;
     doc["wind_mwh"]  = roundf(g_wind_mWh  * 10000.0f) / 10000.0f;
 
-    float load = 0.85f * g_sP + g_wP - fabsf(g_bI * g_bV);
+    float windForLoad = WIND_CHARGES_BATTERY ? g_wP : 0.0f;
+    float load = 0.85f * g_sP + windForLoad - (g_bI * g_bV);
     doc["load_mw"] = roundf((load > 0 ? load : 0.0f) * 10.0f) / 10.0f;
 
     return serializeJson(doc, buf, bufLen);

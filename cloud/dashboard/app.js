@@ -329,38 +329,23 @@ function updateTrendsAndHeatmap() {
     // Live mode: aggregate hydrated /log.json + current session samples
     const pool = g_liveLogCache.length ? g_liveLogCache : (g_lastNorm ? [g_lastNorm] : []);
     if (g_trendView === 'weekly') {
-      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const mapS = {}, mapW = {};
-      days.forEach(d => { mapS[d] = 0; mapW[d] = 0; });
-      const todayKey = days[new Date().getDay()];
       if (pool.length > 1) {
-        // Group sequential log points into up to 7 equal windows if timestamps absent
-        const chunk = Math.max(1, Math.ceil(pool.length / 7));
-        const ordered = [];
-        for (let i = 0; i < 7; i++) {
-          const dIdx = (new Date().getDay() - 6 + i + 7) % 7;
-          ordered.push(days[dIdx]);
-        }
-        ordered.forEach((dName, idx) => {
-          const slice = pool.slice(idx * chunk, (idx + 1) * chunk);
+        const winCount = Math.min(7, pool.length);
+        const chunk = Math.max(1, Math.ceil(pool.length / winCount));
+        for (let i = 0; i < winCount; i++) {
+          const slice = pool.slice(i * chunk, (i + 1) * chunk);
           const avgS  = slice.length ? slice.reduce((a, x) => a + x.sMw, 0) / slice.length : 0;
           const avgW  = slice.length ? slice.reduce((a, x) => a + x.wMw, 0) / slice.length : 0;
-          mapS[dName] = Number((avgS * (slice.length * g_pollIntervalS / 3600)).toFixed(2));
-          mapW[dName] = Number((avgW * (slice.length * g_pollIntervalS / 3600)).toFixed(2));
-        });
-        if (g_lastNorm) {
-          mapS[todayKey] = Math.max(mapS[todayKey], Number(g_lastNorm.sMwh.toFixed(2)));
-          mapW[todayKey] = Math.max(mapW[todayKey], Number(g_lastNorm.wMwh.toFixed(2)));
+          bLabels.push(`Win ${i + 1}`);
+          bSolar.push(Number((avgS * (slice.length * g_pollIntervalS / 3600)).toFixed(2)));
+          bWind.push(Number((avgW * (slice.length * g_pollIntervalS / 3600)).toFixed(2)));
         }
-        bLabels = ordered;
-        bSolar  = ordered.map(d => mapS[d]);
-        bWind   = ordered.map(d => mapW[d]);
-        subtitle = `Live Firebase /log.json (${pool.length} logged packets aggregated)`;
+        subtitle = `Live Firebase /log.json (${pool.length} logged packets across ${winCount} session windows)`;
       } else {
-        bLabels = [todayKey];
+        bLabels = ['Session'];
         bSolar  = [g_lastNorm ? Number(g_lastNorm.sMwh.toFixed(2)) : 0];
         bWind   = [g_lastNorm ? Number(g_lastNorm.wMwh.toFixed(2)) : 0];
-        subtitle = 'Live session accumulator (collect more /log.json samples for multi-day bars)';
+        subtitle = 'Live session accumulator (collect more /log.json samples for trend windows)';
       }
     } else {
       // Hourly / recent bucket view from live readings
@@ -485,7 +470,7 @@ function normalize(d) {
   const totMw  = sMw + wMw;
   const sShare = parseFloat(d.solar_share_pct ?? d.power?.solar_share_pct ?? (totMw > 0.1 ? sMw / totMw * 100 : 0));
   const wShare = parseFloat(d.wind_share_pct  ?? d.power?.wind_share_pct  ?? (totMw > 0.1 ? 100 - sShare : 0));
-  const loadMw = parseFloat(d.load_mw ?? d.power?.load_mw ?? Math.max(0, 0.85 * sMw + wMw - bMa * bV));
+  const loadMw = parseFloat(d.load_mw ?? d.power?.load_mw ?? Math.max(0, 0.85 * sMw - bMa * bV));
 
   const az  = d.harvesting?.azimuth_deg   !== undefined ? parseFloat(d.harvesting.azimuth_deg)   : 90;
   const el  = d.harvesting?.elevation_deg !== undefined ? parseFloat(d.harvesting.elevation_deg) : 45;
@@ -493,12 +478,17 @@ function normalize(d) {
 
   const lux     = d.environment?.lux !== undefined ? parseFloat(d.environment.lux) : null;
   const raining = Boolean(d.environment?.raining);
+  const envTemp = d.environment?.temp_c !== undefined ? parseFloat(d.environment.temp_c) : null;
+  const envHum  = d.environment?.humidity_pct !== undefined ? parseFloat(d.environment.humidity_pct) : null;
   const bTemp   = d.battery?.temp_c !== undefined ? parseFloat(d.battery.temp_c) : null;
   const autHrs  = d.battery?.autonomy_hrs !== undefined ? parseFloat(d.battery.autonomy_hrs) : (BATT_AH * 3.7 * soc / 100) / 0.12;
   const faults  = Array.isArray(d.faults) ? d.faults : [];
+  const chg     = d.charging ?? {};
+  const tsSec   = d.server_ts > 1e12 ? Math.floor(d.server_ts / 1000) : (d.ts > 1700000000 ? d.ts : 0);
 
   return {
     raw: d,
+    tsSec,
     nodeId: d.node_id ?? 'node01',
     fw: d.fw ?? 'stage1',
     wake: d.wake ?? 'LIVE',
@@ -511,7 +501,11 @@ function normalize(d) {
     sMwh: parseFloat(d.solar_mwh ?? 0),
     wMwh: parseFloat(d.wind_mwh  ?? 0),
     bV, bMa, bState, soc, socSrc, tierNum, tierMode,
-    bTemp, autHrs, az, el, rpm, lux, raining, faults,
+    bTemp, autHrs, az, el, rpm, lux, raining, envTemp, envHum, faults,
+    chgLastM: parseInt(chg.last_milestone_pct ?? 0, 10),
+    dur25_50: parseInt(chg.dur_25_50_s ?? 0, 10),
+    dur50_75: parseInt(chg.dur_50_75_s ?? 0, 10),
+    dur75_100: parseInt(chg.dur_75_100_s ?? 0, 10),
   };
 }
 
@@ -661,33 +655,40 @@ function render(rawPayload, skipHistoryPush = false) {
   // Alert Strip
   const strip = $('alertStrip');
   st('alertTime', nowStr);
-  if (n.faults.includes('OVER_TEMP') || (n.bTemp !== null && n.bTemp > 45)) {
+  if (n.faults.includes('TAMPER')) {
     strip.className = 'alert-strip crit';
-    $('alertText').innerHTML = `<strong>OVER_TEMP (${(n.bTemp ?? 0).toFixed(1)} °C):</strong> Thermal latch engaged — peripheral rail shed until &lt; 40 °C.`;
+    $('alertText').innerHTML = `<strong>TAMPER ALERT:</strong> Unexpected hardware or battery disconnection detected!`;
+  } else if (n.faults.includes('BATT_REMOVED')) {
+    strip.className = 'alert-strip crit';
+    $('alertText').innerHTML = `<strong>BATTERY REMOVED:</strong> Ch3 terminal voltage ${n.bV.toFixed(3)} V (&lt; 1.50 V) — check 18650 holder.`;
+  } else if (n.faults.includes('OVER_TEMP') || (n.bTemp !== null && n.bTemp > 45)) {
+    strip.className = 'alert-strip crit';
+    $('alertText').innerHTML = `<strong>OVER_TEMP (${(n.bTemp ?? 0).toFixed(1)} °C):</strong> Extreme temperature latch engaged.`;
   } else if (n.bV > 0 && n.bV < 3.30) {
     strip.className = 'alert-strip crit';
     $('alertText').innerHTML = `<strong>CRITICAL (T6 HIBERNATE):</strong> Battery ${n.bV.toFixed(3)} V below 3.30 V cutoff — comms &amp; servos disabled.`;
   } else if (n.soc < 15 || n.faults.includes('LOW_SOC')) {
     strip.className = 'alert-strip crit';
     $('alertText').innerHTML = `<strong>LOW SOC (${n.soc.toFixed(0)}%):</strong> Entering Tier 5 Critical Sleep — servo rail cutoff active.`;
+  } else if (n.faults.includes('EXTREME_HUMIDITY')) {
+    strip.className = 'alert-strip warn';
+    $('alertText').innerHTML = `<strong>EXTREME HUMIDITY (${(n.envHum ?? 0).toFixed(0)}% RH):</strong> Condensation risk detected on DHT22.`;
   } else if (n.raining) {
     strip.className = 'alert-strip warn';
-    $('alertText').innerHTML = `<strong>RAIN ALERT:</strong> Moisture detected on GPIO 26 — solar gimbal parked flat (90° / 90°).`;
-  } else if (n.wRaw > 0.4 && n.wRaw < 2.0 && n.wMa < 0.5) {
-    strip.className = 'alert-strip warn';
-    $('alertText').innerHTML = `<strong>WIND CUT-IN:</strong> Raw turbine voltage ${n.wRaw.toFixed(2)} V is below MT3608 ~2.0 V threshold; Solar supplying ${n.sShare.toFixed(0)}%.`;
+    $('alertText').innerHTML = `<strong>RAIN ALERT:</strong> Moisture detected on GPIO 17 — solar gimbal parked flat (90° / 90°).`;
   } else {
     strip.className = 'alert-strip';
     $('alertText').innerHTML = `<strong>NOMINAL (${tierFull}):</strong> Solar ${n.sMa.toFixed(1)} mA · Wind ${n.wMa.toFixed(1)} mA · Battery ${n.bState} (${n.soc.toFixed(0)}%).`;
   }
 
   // Page 2: Harvesting & Gimbal
+  const oneAxisTilt = (Math.abs(n.az) < 0.5 && n.el >= -55 && n.el <= 55);
   const azGrp = $('gimbalAzGroup');
   const elGrp = $('gimbalElGroup');
-  if (azGrp) azGrp.style.transform = `rotate(${(n.az - 90).toFixed(1)}deg)`;
-  if (elGrp) elGrp.style.transform = `rotate(${(n.el - 90).toFixed(1)}deg)`;
-  st('vizAzTxt', `Azimuth: ${Math.round(n.az)}°`);
-  st('vizElTxt', `Elevation: ${Math.round(n.el)}°`);
+  if (azGrp) azGrp.style.transform = oneAxisTilt ? 'rotate(0deg)' : `rotate(${(n.az - 90).toFixed(1)}deg)`;
+  if (elGrp) elGrp.style.transform = oneAxisTilt ? `rotate(${n.el.toFixed(1)}deg)` : `rotate(${(n.el - 90).toFixed(1)}deg)`;
+  st('vizAzTxt', oneAxisTilt ? 'Azimuth: Fixed (1-Axis)' : `Azimuth: ${Math.round(n.az)}°`);
+  st('vizElTxt', oneAxisTilt ? `Panel Tilt: ${n.el >= 0 ? '+' : ''}${Math.round(n.el)}°` : `Elevation: ${Math.round(n.el)}°`);
   st('harvSolarStats', `${n.sV.toFixed(2)} V · ${n.sMa.toFixed(1)} mA · ${n.sMw.toFixed(1)} mW`);
   st('harvGimbalState',
     n.raining ? 'State: Rain Park (90° / 90°)' :
@@ -714,10 +715,10 @@ function render(rawPayload, skipHistoryPush = false) {
   const wBadge = $('windCutinBadge');
   if (wBadge) {
     if (n.wMa > 0.5) {
-      wBadge.textContent = 'Boosting (>2V)';
+      wBadge.textContent = 'Spinning (Ch2)';
       wBadge.className = 'badge b-charging';
-    } else if (n.wRaw > 0.3) {
-      wBadge.textContent = 'Below Cut-In';
+    } else if (n.wRaw > 0.25) {
+      wBadge.textContent = 'Low Breeze';
       wBadge.className = 'badge b-discharging';
     } else {
       wBadge.textContent = 'Calm';
@@ -744,6 +745,10 @@ function render(rawPayload, skipHistoryPush = false) {
   st('harvRainSub', n.raining ? 'Solar gimbal locked at 90°/90° safe park' : 'Gimbal free to track sun');
   if (rainDrops) rainDrops.style.display = n.raining ? 'block' : 'none';
 
+  st('harvEnvTemp', n.envTemp !== null ? n.envTemp.toFixed(1) : '—');
+  st('harvEnvHum',  n.envHum  !== null ? n.envHum.toFixed(0)  : '—');
+  sb('progEnvHum',  n.envHum  !== null ? n.envHum : 0, '#38bdf8');
+
   // Page 3: Battery & BMS
   const fg = $('socRingFg');
   if (fg) {
@@ -769,6 +774,25 @@ function render(rawPayload, skipHistoryPush = false) {
   document.querySelectorAll('#tierLadder .tier-row').forEach(row => {
     row.classList.toggle('active', parseInt(row.dataset.tier, 10) === n.tierNum);
   });
+
+  // Charging Milestones (25 / 50 / 75 / 100%)
+  const fmtDur = s => {
+    if (!s || s <= 0) return 'Done';
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return h > 0 ? `${h}h ${m}m` : (m > 0 ? `${m}m ${sec}s` : `${sec}s`);
+  };
+  const setMs = (id, reached, dur) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = reached ? (dur > 0 ? `✓ ${fmtDur(dur)}` : '✓ Reached') : 'Pending';
+    el.style.color = reached ? '#4ade80' : '#94a3b8';
+  };
+  const mPct = Math.max(n.chgLastM, n.soc >= 99.5 ? 100 : n.soc >= 75 ? 75 : n.soc >= 50 ? 50 : n.soc >= 25 ? 25 : 0);
+  st('chgMilestoneBadge', `${mPct}% Reached`);
+  setMs('ms25State',  mPct >= 25,  0);
+  setMs('ms50State',  mPct >= 50,  n.dur25_50);
+  setMs('ms75State',  mPct >= 75,  n.dur50_75);
+  setMs('ms100State', mPct >= 100, n.dur75_100);
 
   // Page 4: Analytics (Summary + Bar Trends + Charging Pie + 24h Heatmap)
   st('anSolarMwh', `${n.sMwh.toFixed(4)} mWh`);
@@ -798,13 +822,15 @@ function render(rawPayload, skipHistoryPush = false) {
 function demoTick() {
   g_demoSeq++;
   const j = a => (Math.random() - 0.5) * a;
-  let sV, sMa, wV, wMa, wRaw, bV, bMa, bs, soc, az, el, rpm, lux, raining, bTemp = 28.5, faults = [];
+  let sV, sMa, wV, wMa, wRaw, bV, bMa, bs, soc, az, el, rpm, lux, raining, bTemp = 28.5, envT = 27.5, envRh = 52.0, faults = [];
 
   if (g_customSim) {
     soc = parseFloat($('simSoc').value);
     rpm = parseInt($('simRpm').value, 10);
     lux = parseFloat($('simLux').value);
     raining = $('simRain').checked;
+    envT = raining ? 21.5 : 27.5;
+    envRh = raining ? 88.0 : 50.0;
     sV = lux > 300 ? 3.85 + j(0.08) : 0.6;
     sMa = lux > 300 ? Math.min(85, (lux / 350) + j(3)) : 0;
     wRaw = rpm > 0 ? Math.min(5.0, 0.8 + rpm / 420) : 0.2;
@@ -821,27 +847,30 @@ function demoTick() {
     wV = 4.18 + j(0.1);  wMa = 5.6 + j(1.0); wRaw = 4.50 + j(0.15);
     bV = 3.885 + Math.min(0.05, g_demoSeq * 0.001); bMa = 48.0 + j(4); bs = 'charging';
     soc = 78.0; az = 105; el = 62; rpm = Math.round(840 + j(40)); lux = 24500; raining = false;
+    envT = 28.6 + j(0.4); envRh = 48.0 + j(2.0);
   } else if (g_scenario === 'windy') {
     sV = 3.35 + j(0.08); sMa = 14.0 + j(3);
     wV = 4.82 + j(0.12); wMa = 27.0 + j(4); wRaw = 4.92 + j(0.2);
     bV = 3.790 + j(0.008); bMa = 21.5 + j(3); bs = 'charging';
     soc = 61.0; az = 96; el = 54; rpm = Math.round(1620 + j(60)); lux = 4200; raining = false;
+    envT = 24.8 + j(0.4); envRh = 62.0 + j(2.0);
   } else if (g_scenario === 'rain') {
     sV = 2.10 + j(0.08); sMa = 2.0 + j(0.5);
     wV = 4.30 + j(0.10); wMa = 15.0 + j(2.5); wRaw = 4.60 + j(0.18);
     bV = 3.745 + j(0.006); bMa = -4.2 + j(1.0); bs = 'discharging';
     soc = 49.0; az = 90; el = 90; rpm = Math.round(1180 + j(50)); lux = 850; raining = true;
+    envT = 21.4 + j(0.4); envRh = 88.0 + j(2.0);
   } else if (g_scenario === 'overtemp') {
     sV = 4.05 + j(0.04); sMa = 60.0 + j(4);
     wV = 4.10 + j(0.1);  wMa = 4.0 + j(0.8); wRaw = 4.30;
     bV = 3.920; bMa = 0.0; bs = 'idle';
     soc = 82.0; az = 90; el = 90; rpm = 600; lux = 32000; raining = false;
-    bTemp = 47.4; faults = ['OVER_TEMP'];
+    bTemp = 47.4; envT = 36.2; envRh = 34.0; faults = ['OVER_TEMP'];
   } else {
     sV = 0.35; sMa = 0.0; wV = 0.28; wMa = 0.0; wRaw = 1.15 + j(0.2);
     bV = 3.440 + j(0.005); bMa = -9.2 + j(1.5); bs = 'discharging';
     soc = 12.0; az = 90; el = 45; rpm = 0; lux = 12; raining = false;
-    faults = ['LOW_SOC'];
+    envT = 22.0 + j(0.3); envRh = 71.0 + j(2.0); faults = ['LOW_SOC'];
   }
 
   const tierObj = tierFromSoc(soc, bV);
@@ -862,7 +891,7 @@ function demoTick() {
       sleep_tier: tierObj.num, mode: tierObj.mode,
     },
     harvesting: { azimuth_deg: az, elevation_deg: el, vawt_rpm: rpm },
-    environment: { lux, raining },
+    environment: { lux, raining, temp_c: envT, humidity_pct: envRh },
     faults,
     solar_mwh: g_demoSolarMwh, wind_mwh: g_demoWindMwh,
     solar_share_pct: tot > 0.1 ? (sMw / tot * 100) : 0,
@@ -993,8 +1022,9 @@ async function hydrateLogs() {
     entries.forEach((n, idx) => {
       g_peakSolarMa = Math.max(g_peakSolarMa, n.sMa);
       g_peakWindMa  = Math.max(g_peakWindMa,  n.wMa);
-      pushChart(n, `#${n.bootCount || idx + 1}`);
-      pushReading(n, `Log #${n.bootCount || idx + 1}`);
+      const lbl = n.tsSec > 0 ? new Date(n.tsSec * 1000).toLocaleTimeString() : `#${n.bootCount || idx + 1}`;
+      pushChart(n, lbl);
+      pushReading(n, lbl);
     });
     if (entries.length) {
       g_lastNorm = entries[entries.length - 1];
@@ -1015,7 +1045,7 @@ async function poll() {
     if (!data) throw new Error('null payload');
 
     const n = normalize(data);
-    const sig = `${n.bootCount}|${n.uptimeS}|${n.sV.toFixed(2)}|${n.sMa.toFixed(1)}|${n.bV.toFixed(3)}`;
+    const sig = `${n.bootCount}|${n.uptimeS}|${n.sV.toFixed(2)}|${n.sMa.toFixed(1)}|${n.wMa.toFixed(1)}|${n.bV.toFixed(3)}|${n.rpm}|${n.lux ?? -1}|${n.raining ? 1 : 0}|${Math.round(n.az)}|${Math.round(n.el)}`;
     const isFresh = (g_lastPacketSig === '' || sig !== g_lastPacketSig);
 
     if (isFresh) {

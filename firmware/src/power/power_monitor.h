@@ -20,6 +20,8 @@ public:
     // Put INA3221 into power-down mode before deep sleep.
     void powerDown();
 
+    bool isReady() const { return _ready; }
+
 private:
     bool _ready = false;
     // INA3221 register helpers

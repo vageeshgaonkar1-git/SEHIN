@@ -8,9 +8,11 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <time.h>
 #include <math.h>
 #include "../../include/config.h"
 #include "../../include/secrets.h"
+#include "../../include/bench.h"
 
 #ifndef NODE_ID
 #define NODE_ID "node01"
@@ -99,6 +101,21 @@ void FirebaseClient::disconnectWifi() {
     WiFi.mode(WIFI_OFF);
 }
 
+void FirebaseClient::syncNtpIfNeeded() {
+    time_t now = time(nullptr);
+    if (now >= 1700000000L) return;  // already synced (survives deep sleep in RTC)
+
+    configTime(NTP_GMT_OFFSET_S, 0, NTP_SERVER_1, NTP_SERVER_2);
+    uint32_t t0 = millis();
+    while (time(nullptr) < 1700000000L && (millis() - t0) < 1500UL) {
+        delay(50);
+    }
+    now = time(nullptr);
+    if (now >= 1700000000L) {
+        Serial.printf("[NTP] Synced epoch=%ld\n", (long)now);
+    }
+}
+
 // ── HTTP helpers ─────────────────────────────────────────────
 bool FirebaseClient::putJson(const char* path, const char* payload) {
     HTTPClient http;
@@ -156,6 +173,9 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     doc["uptime_s"]    = p.uptime_s;
     doc["active_ms"]   = p.active_ms;
     doc["next_wake_s"] = p.next_wake_s;
+    doc["ts"]          = static_cast<uint64_t>(p.timestamp_s);
+    JsonObject srvTs   = doc["server_ts"].to<JsonObject>();
+    srvTs[".sv"]       = "timestamp";
 
     // Stage 1 compatible power groups + shares + energy
     JsonObject solar = doc["solar"].to<JsonObject>();
@@ -205,16 +225,47 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     env["pressure_hpa"] = roundTo(p.environment.pressure_hpa, 10.0f);
     #endif
 
+    // Charging milestones (25 / 50 / 75 / 100%)
+    JsonObject chg = doc["charging"].to<JsonObject>();
+    chg["last_milestone_pct"] = p.charging.last_milestone_pct;
+    chg["last_duration_s"]    = p.charging.last_duration_s;
+    chg["dur_25_50_s"]        = p.charging.dur_25_50_s;
+    chg["dur_50_75_s"]        = p.charging.dur_50_75_s;
+    chg["dur_75_100_s"]       = p.charging.dur_75_100_s;
+
     // Active faults
     JsonArray faults = doc["faults"].to<JsonArray>();
-    if (p.faults.over_temp)     faults.add("OVER_TEMP");
-    if (p.faults.sensor_fault)  faults.add("SENSOR_FAULT");
-    if (p.faults.brownout)      faults.add("BROWNOUT");
-    if (p.faults.cold_charge)   faults.add("COLD_CHARGE");
-    if (p.faults.wifi_degraded) faults.add("WIFI_DEGRADED");
-    if (p.faults.low_soc)       faults.add("LOW_SOC");
+    if (p.faults.over_temp)        faults.add("OVER_TEMP");
+    if (p.faults.sensor_fault)     faults.add("SENSOR_FAULT");
+    if (p.faults.brownout)         faults.add("BROWNOUT");
+    if (p.faults.cold_charge)      faults.add("COLD_CHARGE");
+    if (p.faults.wifi_degraded)    faults.add("WIFI_DEGRADED");
+    if (p.faults.low_soc)          faults.add("LOW_SOC");
+    if (p.faults.batt_removed)     faults.add("BATT_REMOVED");
+    if (p.faults.extreme_humidity) faults.add("EXTREME_HUMIDITY");
+    if (p.faults.tamper)           faults.add("TAMPER");
 
     return serializeJson(doc, buf, buf_len);
+}
+
+// ── Charging milestone event logger ──────────────────────────
+void FirebaseClient::publishChargingMilestone(const TelemetryPacket& pkt) {
+    if (pkt.charging.newly_reached_pct == 0) return;
+
+    JsonDocument doc;
+    doc["milestone_pct"] = pkt.charging.newly_reached_pct;
+    doc["duration_s"]    = pkt.charging.last_duration_s;
+    doc["batt_v"]        = roundTo(pkt.battery.voltage_v, 1000.0f);
+    doc["batt_ma"]       = roundTo(pkt.battery.current_ma, 10.0f);
+    doc["solar_mw"]      = roundTo(pkt.power.solar.power_mw, 10.0f);
+    doc["uptime_s"]      = pkt.uptime_s;
+    doc["ts"]            = static_cast<uint64_t>(pkt.timestamp_s);
+    JsonObject srvTs     = doc["server_ts"].to<JsonObject>();
+    srvTs[".sv"]         = "timestamp";
+
+    char mbuf[256];
+    serializeJson(doc, mbuf, sizeof(mbuf));
+    postJson("/charging_milestones.json", mbuf);
 }
 
 // ── Alerts with monotonic uptime cooldown ────────────────────
@@ -227,21 +278,26 @@ void FirebaseClient::publishAlerts(const TelemetryPacket& pkt,
         uint8_t idx;
     };
     const AlertDef alerts[] = {
-        { pkt.faults.over_temp,     "OVER_TEMP",     0 },
-        { pkt.faults.sensor_fault,  "SENSOR_FAULT",  1 },
-        { pkt.faults.brownout,      "BROWNOUT",      2 },
-        { pkt.faults.cold_charge,   "COLD_CHARGE",   3 },
-        { pkt.faults.wifi_degraded, "WIFI_DEGRADED", 4 },
-        { pkt.faults.low_soc,       "LOW_SOC",       5 },
-        { pkt.environment.raining,  "RAIN",          6 },
+        { pkt.faults.over_temp,        "OVER_TEMP",        0 },
+        { pkt.faults.sensor_fault,     "SENSOR_FAULT",     1 },
+        { pkt.faults.brownout,         "BROWNOUT",         2 },
+        { pkt.faults.cold_charge,      "COLD_CHARGE",      3 },
+        { pkt.faults.wifi_degraded,    "WIFI_DEGRADED",    4 },
+        { pkt.faults.low_soc,          "LOW_SOC",          5 },
+        { pkt.environment.raining,     "RAIN",             6 },
+        { pkt.faults.batt_removed,     "BATT_REMOVED",     7 },
+        { pkt.faults.extreme_humidity, "EXTREME_HUMIDITY", 8 },
+        { pkt.faults.tamper,           "TAMPER",           9 },
+        { pkt.tier_changed,            "SLEEP_TIER",       10 },
     };
 
     for (const auto& a : alerts) {
         if (!a.flag) continue;
+        bool bypass_cooldown = (a.idx == 10);  // always report sleep tier transitions
         bool never_sent = (last_alert_ts[a.idx] == 0);
         bool cooled     = (now_uptime_s >= last_alert_ts[a.idx]) &&
                           ((now_uptime_s - last_alert_ts[a.idx]) >= ALERT_COOLDOWN_S);
-        if (!never_sent && !cooled) continue;
+        if (!bypass_cooldown && !never_sent && !cooled) continue;
 
         JsonDocument doc;
         doc["alert"]      = a.name;
@@ -250,8 +306,12 @@ void FirebaseClient::publishAlerts(const TelemetryPacket& pkt,
         doc["boot_count"] = pkt.boot_count;
         doc["batt_v"]     = roundTo(pkt.battery.voltage_v, 1000.0f);
         doc["soc_pct"]    = roundTo(pkt.battery.soc_pct, 10.0f);
+        doc["mode"]       = tierModeName(pkt.battery.tier);
+        doc["ts"]         = static_cast<uint64_t>(pkt.timestamp_s);
+        JsonObject srvTs  = doc["server_ts"].to<JsonObject>();
+        srvTs[".sv"]      = "timestamp";
 
-        char abuf[192];
+        char abuf[256];
         serializeJson(doc, abuf, sizeof(abuf));
         if (postJson("/alerts.json", abuf)) {
             last_alert_ts[a.idx] = (now_uptime_s > 0) ? now_uptime_s : 1;
@@ -332,19 +392,28 @@ bool FirebaseClient::publishCycle(TelemetryPacket& pkt,
 
     if (!connectWifi()) return false;
 
-    char buf[1024];
+    syncNtpIfNeeded();
+    time_t now_epoch = time(nullptr);
+    if (now_epoch >= 1700000000L) {
+        pkt.timestamp_s = static_cast<uint64_t>(now_epoch);
+    }
+
+    char buf[1280];
     size_t len = buildJson(pkt, buf, sizeof(buf));
     Serial.printf("[FB] Payload (%u B)\n", (unsigned)len);
 
     bool ok = putJson("/live.json", buf);
     if (ok) {
         postJson("/log.json", buf);
+        publishChargingMilestone(pkt);
         publishAlerts(pkt, last_alert_ts, pkt.uptime_s);
         checkResetFlag(reset_energy_out);
         fetchConfigAndCommands(last_cmd_id, demo_override,
                                demo_interval_s, pending_cmd_out);
     }
 
-    disconnectWifi();
+    #if !BENCH_CONTINUOUS
+    disconnectWifi();               // normal build: Wi-Fi off to save power
+    #endif                          // bench build: stay connected
     return ok;
 }

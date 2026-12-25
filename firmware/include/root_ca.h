@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 // ============================================================
 //  SEHIN — root_ca.h
 //  HiveMQ Cloud root CA certificate (ISRG Root X1 / Let's Encrypt).

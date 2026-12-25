@@ -40,8 +40,10 @@ void moveTo(float az, float el) {
     railOn();
     g_az.attach(PIN_SERVO_AZ); g_az.write((int)az); delay(SERVO_SETTLE_MS);
     g_az.detach(); pinMode(PIN_SERVO_AZ, INPUT);
+    #if ENABLE_DUAL_AXIS
     g_el.attach(PIN_SERVO_EL); g_el.write((int)el); delay(SERVO_SETTLE_MS);
     g_el.detach(); pinMode(PIN_SERVO_EL, INPUT);
+    #endif
     railOff();
     g_az_pos = az; g_el_pos = el;
     Serial.printf("Moved to AZ=%.0f EL=%.0f\n", az, el);
@@ -56,15 +58,33 @@ void readLdrs() {
     for (int i=0; i<8; i++) {
         N += analogRead(PIN_LDR_NORTH);
         S += analogRead(PIN_LDR_SOUTH);
+        #if ENABLE_DUAL_AXIS
         E += analogRead(PIN_LDR_EAST);
         W += analogRead(PIN_LDR_WEST);
+        #endif
+        delayMicroseconds(500);
     }
     #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, LOW);
     #endif
+    int avgN = N / 8, avgS = S / 8, avgE = E / 8, avgW = W / 8;
+    #if LDR_ACTIVE_LOW
+    avgN = 4095 - avgN;
+    avgS = 4095 - avgS;
+    #if ENABLE_DUAL_AXIS
+    avgE = 4095 - avgE;
+    avgW = 4095 - avgW;
+    #endif
+    #endif
+    #if ENABLE_DUAL_AXIS
+    int err_az = AZ_SIGN * (avgE - avgW);
+    int err_el = EL_SIGN * (avgN - avgS);
+    #else
+    int err_az = AZ_SIGN * (avgN - avgS);
+    int err_el = 0;
+    #endif
     Serial.printf("LDR N=%d S=%d E=%d W=%d | err_az=%d err_el=%d\n",
-                  N/8, S/8, E/8, W/8,
-                  (E - W)/8, (N - S)/8);
+                  avgN, avgS, avgE, avgW, err_az, err_el);
 }
 
 void setup() {

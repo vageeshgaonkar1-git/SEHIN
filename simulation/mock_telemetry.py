@@ -19,26 +19,26 @@ SCENARIOS = {
     "midday": {
         "s_v": 3.97, "s_ma": 54.0, "w_v": 4.18, "w_ma": 5.6, "w_raw": 4.51,
         "b_v": 3.904, "b_ma": 48.4, "soc": 78.0, "tier": 2, "mode": "NORMAL",
-        "lux": 24500.0, "rain": False, "rpm": 840, "az": 105, "el": 62,
-        "temp_c": 29.4, "faults": []
+        "lux": 24500.0, "rain": False, "env_t": 28.6, "env_rh": 48.0,
+        "rpm": 840, "az": 105, "el": 62, "temp_c": 29.4, "faults": []
     },
     "windy": {
         "s_v": 3.42, "s_ma": 14.5, "w_v": 4.82, "w_ma": 27.0, "w_raw": 4.95,
         "b_v": 3.792, "b_ma": 21.5, "soc": 61.0, "tier": 2, "mode": "NORMAL",
-        "lux": 4200.0, "rain": False, "rpm": 1620, "az": 96, "el": 54,
-        "temp_c": 26.8, "faults": []
+        "lux": 4200.0, "rain": False, "env_t": 24.8, "env_rh": 62.0,
+        "rpm": 1620, "az": 96, "el": 54, "temp_c": 26.8, "faults": []
     },
     "rain": {
         "s_v": 2.10, "s_ma": 2.0, "w_v": 4.30, "w_ma": 15.0, "w_raw": 4.60,
         "b_v": 3.745, "b_ma": -4.2, "soc": 49.0, "tier": 3, "mode": "ECO",
-        "lux": 850.0, "rain": True, "rpm": 1180, "az": 90, "el": 90,
-        "temp_c": 24.5, "faults": []
+        "lux": 850.0, "rain": True, "env_t": 21.4, "env_rh": 88.0,
+        "rpm": 1180, "az": 90, "el": 90, "temp_c": 24.5, "faults": []
     },
     "lowsoc": {
         "s_v": 0.40, "s_ma": 0.0, "w_v": 0.28, "w_ma": 0.0, "w_raw": 1.15,
         "b_v": 3.440, "b_ma": -8.5, "soc": 12.0, "tier": 5, "mode": "CRITICAL",
-        "lux": 12.0, "rain": False, "rpm": 0, "az": 90, "el": 45,
-        "temp_c": 25.1, "faults": ["LOW_SOC"]
+        "lux": 12.0, "rain": False, "env_t": 22.0, "env_rh": 71.0,
+        "rpm": 0, "az": 90, "el": 45, "temp_c": 25.1, "faults": ["LOW_SOC"]
     },
 }
 
@@ -60,8 +60,8 @@ def build_packet(sc_name: str, boot_count: int, solar_mwh: float, wind_mwh: floa
     tot = s_mw + w_mw
     s_share = round((s_mw / tot * 100.0) if tot > 0.1 else 0.0, 1)
     w_share = round(100.0 - s_share, 1) if tot > 0.1 else 0.0
-    load_mw = round(max(0.0, 0.85 * s_mw + w_mw - (b_ma * b_v)), 1)
-    autonomy_hrs = round((2.5 * 3.7 * base["soc"] / 100.0) / 0.12, 1)
+    load_mw = round(max(0.0, 0.85 * s_mw - (b_ma * b_v)), 1)
+    autonomy_hrs = round((2.2 * 3.7 * base["soc"] / 100.0) / 0.12, 1)
 
     return {
         "v": 2,
@@ -104,6 +104,8 @@ def build_packet(sc_name: str, boot_count: int, solar_mwh: float, wind_mwh: floa
         "environment": {
             "lux": round(max(0.0, base["lux"] + random.uniform(-20, 20)), 1),
             "raining": base["rain"],
+            "temp_c": round(base["env_t"] + random.uniform(-0.3, 0.3), 1),
+            "humidity_pct": round(min(100.0, max(0.0, base["env_rh"] + random.uniform(-1.0, 1.0))), 1),
         },
         "faults": list(base["faults"]),
     }

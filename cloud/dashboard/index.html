@@ -183,7 +183,7 @@
               <!-- Node 2: Wind -->
               <g class="flow-node" onclick="navigate('harvesting')">
                 <rect x="14" y="116" width="172" height="76" rx="12" fill="#161129" stroke="#c084fc" stroke-width="1.6"/>
-                <text x="100" y="136" fill="#c084fc" font-size="10.5" font-weight="700" text-anchor="middle">💨 VAWT + MT3608</text>
+                <text x="100" y="136" fill="#c084fc" font-size="10.5" font-weight="700" text-anchor="middle">💨 VAWT WIND</text>
                 <text id="svgWindIv" x="100" y="157" fill="#f8fafc" font-size="13.5" font-weight="800" text-anchor="middle">— mA · — V</text>
                 <text id="svgWindMw" x="100" y="176" fill="#94a3b8" font-size="10" text-anchor="middle">Power: — mW · — RPM</text>
               </g>
@@ -257,19 +257,19 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <div class="card-title">🧭 Dual-Axis Solar Tracker (4× LDR + MG90S)</div>
-                <div style="font-size:.72rem;color:#94a3b8;">Live azimuth compass &amp; elevation panel tilt</div>
+                <div class="card-title">🧭 Solar Tracker (2× LDR + MG90S)</div>
+                <div style="font-size:.72rem;color:#94a3b8;">Live azimuth compass &amp; panel tilt pose</div>
               </div>
               <div style="display:flex;gap:.4rem;">
                 <button class="btn" onclick="sendCommand('force_track',1)">Track Now</button>
                 <button class="btn btn-warn" onclick="sendCommand('park',1)">Park 90°/90°</button>
               </div>
             </div>
-            <div class="hw-banner" style="cursor:pointer;" onclick="openLightbox('./assets/solar_tracker.jpg','Dual-Axis Solar Tracker — 2× 5V Panels, 4× LDR Quadrant & 2× MG90S Servos')">
-              <img src="./assets/solar_tracker.jpg" alt="Dual-Axis Solar Tracker Module"/>
+            <div class="hw-banner" style="cursor:pointer;" onclick="openLightbox('./assets/solar_tracker.jpg','Solar Tracker — 2× 5V Panels, 2× LDR (GPIO 32/33) & MG90S Servo')">
+              <img src="./assets/solar_tracker.jpg" alt="Solar Tracker Module"/>
               <div class="hw-banner-overlay">
-                <span class="hw-banner-tag">2× 5V Parallel · 4× LDR · 2× MG90S</span>
-                <span class="hw-banner-tag">GPIO 18 / 19</span>
+                <span class="hw-banner-tag">2× 5V Parallel · 2× LDR · MG90S</span>
+                <span class="hw-banner-tag">GPIO 18 (AZ)</span>
               </div>
             </div>
 
@@ -319,12 +319,12 @@
             </div>
           </div>
 
-          <!-- Animated VAWT Rotor + MT3608 Cut-In Gauge -->
+          <!-- Animated VAWT Rotor + Ch2 Sense -->
           <div class="card">
             <div class="card-head">
               <div>
-                <div class="card-title">🌀 Stationary VAWT &amp; MT3608 Boost</div>
-                <div style="font-size:.72rem;color:#94a3b8;">A3144 Hall RPM + 2.0 V boost cut-in monitor</div>
+                <div class="card-title">🌀 Stationary VAWT &amp; Wind Harvester</div>
+                <div style="font-size:.72rem;color:#94a3b8;">INA3221 Ch2 power telemetry · GPIO 39 voltage sense</div>
               </div>
               <span id="windCutinBadge" class="badge b-idle">Idle</span>
             </div>
@@ -357,10 +357,10 @@
                   <div class="pb" style="position:relative;">
                     <div id="progWindRaw" class="pf" style="width:0%;background:#c084fc;"></div>
                   </div>
-                  <div class="kpi-sub">MT3608 cut-in threshold: <strong style="color:#e2e8f0;">2.00 V</strong> (5.1 V Zener clamped)</div>
+                  <div class="kpi-sub">5.1 V Zener protected · Node W rectifier output</div>
                 </div>
                 <div>
-                  <div class="card-title">Boosted Ch2 Output (INA3221)</div>
+                  <div class="card-title">Wind Channel Output (INA3221 Ch2)</div>
                   <div class="kpi-md num" style="color:#f8fafc;" id="harvWindOut">— V · — mA</div>
                   <div class="kpi-sub num">Power: <strong style="color:#c084fc;" id="harvWindMw">— mW</strong></div>
                 </div>
@@ -370,22 +370,32 @@
         </div>
 
         <!-- Environment Panel -->
-        <div class="grid-2">
+        <div class="grid-3">
           <div class="card">
             <div class="card-head">
               <span class="card-title">☀ BH1750 Ambient Illuminance</span>
               <span id="luxZoneBadge" class="badge b-idle">Daylight</span>
             </div>
-            <div style="display:flex;align-items:baseline;justify-content:space-between;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;">
               <div class="kpi-lg num" style="color:#22d3ee;"><span id="harvLux">—</span> <span style="font-size:.9rem;color:#94a3b8;">lx</span></div>
-              <span class="kpi-sub">Night &lt; 5 lx · Track gate ≥ 1500 lx (300 lx demo)</span>
+              <span class="kpi-sub">Track ≥ 1500 lx</span>
             </div>
             <div class="pb"><div id="progLux" class="pf" style="width:0%;background:linear-gradient(90deg,#38bdf8,#facc15);"></div></div>
           </div>
 
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">🌡 DHT22 Climate (GPIO 16)</span>
+              <span class="badge b-idle">Ambient</span>
+            </div>
+            <div class="kpi-lg num" style="color:#fde68a;"><span id="harvEnvTemp">—</span> °C · <span id="harvEnvHum" style="color:#38bdf8;">—</span>%</div>
+            <div class="kpi-sub">Relative humidity &amp; air temperature</div>
+            <div class="pb"><div id="progEnvHum" class="pf" style="width:0%;background:#38bdf8;"></div></div>
+          </div>
+
           <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;">
             <div>
-              <div class="card-title">🌧 Raindrop Protection (GPIO 26)</div>
+              <div class="card-title">🌧 Raindrop Protection (GPIO 17)</div>
               <div class="kpi-lg" id="harvRainState" style="color:#4ade80;">Dry</div>
               <div class="kpi-sub" id="harvRainSub">Gimbal free to track sun</div>
             </div>
@@ -458,6 +468,32 @@
               <div class="tier-row" data-tier="4"><span><strong>T4 LOW_POWER</strong> (15–30%)</span><span class="num">1800 s · No OLED</span></div>
               <div class="tier-row t-crit" data-tier="5"><span><strong>T5 CRITICAL</strong> (&lt; 15%)</span><span class="num">3600 s · Servo OFF</span></div>
               <div class="tier-row t-crit" data-tier="6"><span><strong>T6 HIBERNATE</strong> (&lt; 3.30 V)</span><span class="num">6 h · Comms OFF</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charging Milestones Card -->
+        <div class="card" style="margin-bottom:.85rem;">
+          <div class="card-head">
+            <span class="card-title">⚡ Charging Milestones &amp; Transition Times</span>
+            <span id="chgMilestoneBadge" class="badge b-idle">0% Reached</span>
+          </div>
+          <div class="grid-4" style="margin-bottom:0;">
+            <div class="insight-chip">
+              <div class="lbl">25% Milestone</div>
+              <div class="val num" id="ms25State" style="color:#94a3b8;">Pending</div>
+            </div>
+            <div class="insight-chip">
+              <div class="lbl">50% Milestone (25→50)</div>
+              <div class="val num" id="ms50State" style="color:#94a3b8;">Pending</div>
+            </div>
+            <div class="insight-chip">
+              <div class="lbl">75% Milestone (50→75)</div>
+              <div class="val num" id="ms75State" style="color:#94a3b8;">Pending</div>
+            </div>
+            <div class="insight-chip">
+              <div class="lbl">100% Full (75→100)</div>
+              <div class="val num" id="ms100State" style="color:#94a3b8;">Pending</div>
             </div>
           </div>
         </div>
@@ -685,6 +721,9 @@
             <div class="fault-item" data-fault="COLD_CHARGE"><span>COLD_CHARGE (&lt;0 °C)</span><strong class="fstat">OK</strong></div>
             <div class="fault-item" data-fault="WIFI_DEGRADED"><span>WIFI_DEGRADED</span><strong class="fstat">OK</strong></div>
             <div class="fault-item" data-fault="LOW_SOC"><span>LOW_SOC (&lt;15%)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="BATT_REMOVED"><span>BATT_REMOVED (&lt;1.5V)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="EXTREME_HUMIDITY"><span>EXTREME_HUMIDITY</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="TAMPER"><span>TAMPER (Disconnect)</span><strong class="fstat">OK</strong></div>
           </div>
         </div>
 

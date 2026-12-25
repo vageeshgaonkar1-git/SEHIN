@@ -34,7 +34,7 @@ RTC_DATA_ATTR static uint8_t  s_has_fast = 0;
 RTC_DATA_ATTR static uint8_t  s_ip[4], s_gw[4], s_sn[4];
 
 // ── Command dispatch (called from MQTT callback) ──────────────
-static uint16_t  s_cmd_id      = 0;
+static uint32_t  s_cmd_id      = 0;
 static bool      s_cmd_pending = false;
 static char      s_cmd[32]     = {};
 static int32_t   s_cmd_val     = 0;
@@ -46,7 +46,7 @@ static void onMessageReceived(String& topic, String& payload) {
     StaticJsonDocument<256> doc;
     if (deserializeJson(doc, payload) != DeserializationError::Ok) return;
 
-    s_cmd_id      = doc["id"]  | 0;
+    s_cmd_id      = doc["id"]  | 0UL;
     strlcpy(s_cmd, doc["cmd"] | "", sizeof(s_cmd));
     s_cmd_val     = doc["val"] | 0;
     s_cmd_pending = true;

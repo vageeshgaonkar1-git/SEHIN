@@ -1,0 +1,8 @@
+{
+  "bot_token": "YOUR_TELEGRAM_BOT_TOKEN_FROM_BOTFATHER",
+  "chat_id": "YOUR_TELEGRAM_CHAT_ID",
+  "firebase_url": "https://sehin-e3a41-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "node_id": "node01",
+  "poll_interval_s": 5,
+  "stale_timeout_s": 180
+}

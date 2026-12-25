@@ -14,6 +14,10 @@
           ".read": true,
           ".write": true
         },
+        "charging_milestones": {
+          ".read": true,
+          ".write": true
+        },
         "config": {
           ".read": true,
           ".write": true

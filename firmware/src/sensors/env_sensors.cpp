@@ -41,6 +41,7 @@ bool EnvSensors::begin() {
     #if ENABLE_DHT22
     g_dht.begin();
     _dht_ok = true;
+    _dht_init_ms = millis();
     Serial.printf("[ENV] DHT22 ready on GPIO %d\n", PIN_DHT22);
     #endif
 
@@ -90,13 +91,31 @@ void EnvSensors::read(EnvSnapshot& env) {
     }
     _rain_prev = env.raining;
 
-    // ── DHT22 (GPIO 16) ──────────────────────────────────────
+    // ── DHT22 (GPIO 16) with 2 s warm-up & cached fallback ───
     #if ENABLE_DHT22
     if (_dht_ok) {
+        // Ensure >= 2000 ms stabilization after begin() before sampling DHT22
+        uint32_t elapsed = millis() - _dht_init_ms;
+        if (!_has_dht_valid && elapsed < 2050UL) {
+            delay(2050UL - elapsed);
+        }
         float t = g_dht.readTemperature();
         float h = g_dht.readHumidity();
-        if (!isnan(t)) env.temp_c = t;
-        if (!isnan(h)) env.humidity_pct = h;
+        if (isnan(t) || isnan(h)) {
+            delay(250);
+            t = g_dht.readTemperature();
+            h = g_dht.readHumidity();
+        }
+        if (!isnan(t) && t > -40.0f && t < 80.0f &&
+            !isnan(h) && h >= 0.0f && h <= 100.0f) {
+            _last_temp_c   = t;
+            _last_hum_pct  = h;
+            _has_dht_valid = true;
+        }
+        if (_has_dht_valid) {
+            env.temp_c       = _last_temp_c;
+            env.humidity_pct = _last_hum_pct;
+        }
     }
     #endif
 

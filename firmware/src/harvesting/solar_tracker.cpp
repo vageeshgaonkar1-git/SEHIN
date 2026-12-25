@@ -4,10 +4,11 @@
 
 #include "solar_tracker.h"
 #include <Arduino.h>
-#include <ESP32Servo.h>
 #include "../../include/pins.h"
 #include "../../include/config.h"
 
+#if ENABLE_SOLAR_TRACKER
+#include <ESP32Servo.h>
 static Servo g_servo_az;
 static Servo g_servo_el;
 
@@ -208,3 +209,40 @@ void SolarTracker::update(const EnvSnapshot& env,
         Serial.printf("[TRACKER] New pose: az=%.1f° el=%.1f°\n", az, el);
     }
 }
+
+#else  // ENABLE_SOLAR_TRACKER == 0 (disabled or using LiveTracker)
+
+void SolarTracker::readLdrs(int& N, int& S, int& E, int& W) {
+    N = S = E = W = 0;
+}
+
+void SolarTracker::railOn()  {}
+
+void SolarTracker::railOff() {
+    pinMode(PIN_SERVO_AZ, INPUT);
+}
+
+float SolarTracker::moveServo(uint8_t pin, float cur, float target, float mn, float mx) {
+    (void)target; (void)mn; (void)mx;
+    pinMode(pin, INPUT);
+    return cur;
+}
+
+void SolarTracker::park() {
+    pinMode(PIN_SERVO_AZ, INPUT);
+    Serial.println("[TRACKER] Disabled (ENABLE_SOLAR_TRACKER=0) — ignoring park");
+}
+
+void SolarTracker::goHome() {
+    pinMode(PIN_SERVO_AZ, INPUT);
+}
+
+void SolarTracker::update(const EnvSnapshot& env, const PowerSnapshot& power,
+                           SleepTier tier, float& az, float& el,
+                           bool can_move, uint32_t vawt_rpm) {
+    (void)env; (void)power; (void)tier; (void)az; (void)el;
+    (void)can_move; (void)vawt_rpm;
+    pinMode(PIN_SERVO_AZ, INPUT);
+}
+
+#endif
