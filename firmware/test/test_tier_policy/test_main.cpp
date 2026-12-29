@@ -40,9 +40,9 @@ void test_tier_drop_immediate() {
 }
 
 void test_tier_rise_needs_hysteresis() {
-    // Start at NORMAL (SOC 55) → drop to ECO (SOC 25)
+    // Start at NORMAL (SOC 55) → drop to ECO (SOC 35, range 30–50%)
     tp.evaluate(55.0f, false, false);
-    tp.evaluate(25.0f, false, false);
+    tp.evaluate(35.0f, false, false);
     TEST_ASSERT_EQUAL(static_cast<uint8_t>(SleepTier::ECO),
                       static_cast<uint8_t>(tp.currentTier()));
 
