@@ -90,6 +90,16 @@ struct RtcState {
     uint32_t dur_25_50_s;
     uint32_t dur_50_75_s;
     uint32_t dur_75_100_s;
+
+    // Brownout & loaded voltage sag tracking across resets / cycles
+    uint8_t  brownout_streak;
+    uint8_t  brownout_latch;
+    float    last_v_min;
+    float    last_peak_dis_ma;
+
+    // Dashboard / power-source SOC policy override & persisted remote park
+    uint8_t  force_soc_policy;
+    uint8_t  trk_parked;
 };
 
 RTC_DATA_ATTR static RtcState rtc;
@@ -165,6 +175,11 @@ static WakeReason classifyWake() {
 
 // ── Cold-boot initialisation ─────────────────────────────────
 static void coldBootInit(float batt_v, float batt_ma) {
+    bool is_br = (esp_reset_reason() == ESP_RST_BROWNOUT);
+    uint8_t prev_streak = (rtc.magic == RTC_MAGIC) ? rtc.brownout_streak : 0;
+    float   prev_vmin   = (rtc.magic == RTC_MAGIC) ? rtc.last_v_min : 0.0f;
+    float   prev_pk     = (rtc.magic == RTC_MAGIC) ? rtc.last_peak_dis_ma : 0.0f;
+
     g_soc.init(batt_v, BATT_CAPACITY_MAH);
     (void)batt_ma;
 
@@ -184,6 +199,8 @@ static void coldBootInit(float batt_v, float batt_ma) {
     rtc.tier              = static_cast<uint8_t>(SleepTier::NORMAL);
     rtc.demo_override     = 0;
     rtc.demo_interval_s   = 0;
+    rtc.force_soc_policy  = 0;
+    rtc.trk_parked        = 0;
     rtc.night_count       = 0;
     rtc.dry_count         = 0;
     rtc.rain_prev         = 0;
@@ -213,9 +230,19 @@ static void coldBootInit(float batt_v, float batt_ma) {
     rtc.sleep_epoch_us          = rtcEpochUs();
     memset(rtc.last_alert_ts, 0, sizeof(rtc.last_alert_ts));
 
-    if (esp_reset_reason() == ESP_RST_BROWNOUT) {
+    if (is_br) {
+        rtc.brownout_streak   = (prev_streak < 250) ? (prev_streak + 1) : 250;
+        rtc.brownout_latch    = 8;
+        rtc.last_v_min        = prev_vmin;
+        rtc.last_peak_dis_ma  = prev_pk;
         g_pkt.faults.brownout = true;
-        Serial.println("[SEHIN] Brownout reset detected — BROWNOUT fault flagged");
+        Serial.printf("[SEHIN] Brownout reset #%u detected — BROWNOUT fault flagged\n",
+                      (unsigned)rtc.brownout_streak);
+    } else {
+        rtc.brownout_streak   = 0;
+        rtc.brownout_latch    = 0;
+        rtc.last_v_min        = batt_v;
+        rtc.last_peak_dis_ma  = 0.0f;
     }
 }
 
@@ -263,7 +290,8 @@ static void printSensorCheck(const PowerSnapshot& snap) {
     Serial.printf("DHT22   (GPIO16) : %s | %.1f C   %.1f %%RH\n", okStr(dhtOk), e.temp_c, e.humidity_pct);
     if (dsOk) Serial.printf("DS18B20 (GPIO4)  : %s | %.1f C (battery)\n", okStr(true), bt);
     else      Serial.printf("DS18B20 (GPIO4)  : %s | not found (reads %.0f) - check DATA/VCC/GND\n", okStr(false), bt);
-    Serial.printf("Rain    (GPIO17) : ---- | %s\n", e.raining ? "RAINING" : "dry");
+    Serial.printf("Rain    (GPIO17) : ---- | %s (DO=%d)\n",
+                  e.raining ? "RAINING" : "dry", digitalRead(PIN_RAIN_DO));
     #if LIVE_TRACKER
     {
         int rf = analogRead(TRK_PIN_LDR_FRONT), rb = analogRead(TRK_PIN_LDR_BACK);
@@ -326,10 +354,28 @@ static void runCycle() {
     Serial.printf("[SEHIN] Wake: %s  Boot#: %lu\n",
                   wakeReasonName(wake), (unsigned long)rtc.boot_count);
 
-    // 2. Initialise buses & sensors; power sensor rails ON
+    // 2. Allow 3V3 rail & I2C peripherals to settle on cold boot, then init
+    bool cold_brownout = (wake == WakeReason::COLD_BOOT &&
+                          esp_reset_reason() == ESP_RST_BROWNOUT);
+    if (wake == WakeReason::COLD_BOOT) {
+        delay(cold_brownout ? 500 : 250);
+    }
+    #if ENABLE_OLED
+    if (wake == WakeReason::COLD_BOOT) {
+        if (g_oled.begin()) {
+            g_oled.showBooting(cold_brownout ? "BROWNOUT RECOVER!" : "Reading sensors...");
+        }
+    }
+    #endif
     g_bms.begin();
-    g_power.begin();
-    g_env.begin();
+    if (!g_power.begin()) {
+        delay(150);
+        g_power.begin();
+    }
+    if (!g_env.begin()) {
+        delay(100);
+        g_env.begin();
+    }
 
     #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, HIGH);
@@ -375,13 +421,45 @@ static void runCycle() {
     #endif
 
     // 4. Cold-boot init or restore RTC SOC & integrate sleep window
+    #if BENCH_CONTINUOUS
+    static uint32_t s_last_soc_ms  = 0;
+    static float    s_prev_batt_ma = 0.0f;
+    #endif
     float dt_sleep_s = 0.0f;
     if (wake == WakeReason::COLD_BOOT) {
         coldBootInit(snap.batt.voltage_v, snap.batt.current_ma);
+        #if BENCH_CONTINUOUS
+        s_last_soc_ms  = millis();
+        s_prev_batt_ma = snap.batt.current_ma;
+        #endif
     } else {
-        g_soc.restore(rtc.soc_pct, rtc.coulomb_mah,
-                      static_cast<SocSrc>(rtc.soc_src), BATT_CAPACITY_MAH);
+        if (rtc.prev_batt_present == 0 && snap.batt.voltage_v >= 2.5f && rtc.soc_pct < 1.0f) {
+            // Recover if Boot #1 missed INA3221 while 3V3 was still rising
+            g_soc.init(snap.batt.voltage_v, BATT_CAPACITY_MAH);
+            rtc.soc_pct     = g_soc.getSoc();
+            rtc.coulomb_mah = g_soc.getCoulombMah();
+            rtc.soc_src     = static_cast<uint8_t>(g_soc.getSocSrc());
+        } else {
+            g_soc.restore(rtc.soc_pct, rtc.coulomb_mah,
+                          static_cast<SocSrc>(rtc.soc_src), BATT_CAPACITY_MAH);
+        }
 
+        #if BENCH_CONTINUOUS
+        uint32_t now_soc_ms = millis();
+        float dt_bench_s = (s_last_soc_ms > 0)
+                           ? static_cast<float>(now_soc_ms - s_last_soc_ms) / 1000.0f
+                           : 0.0f;
+        float avg_ma = 0.5f * (s_prev_batt_ma + snap.batt.current_ma);
+        g_soc.integrateActive(avg_ma, dt_bench_s);
+        s_last_soc_ms  = now_soc_ms;
+        s_prev_batt_ma = snap.batt.current_ma;
+
+        float dt_h = dt_bench_s / 3600.0f;
+        rtc.solar_mwh += 0.5f * (rtc.prev_solar_mw + snap.solar.power_mw) * dt_h;
+        rtc.wind_mwh  += 0.5f * (rtc.prev_wind_mw  + snap.wind.power_mw)  * dt_h;
+        rtc.uptime_s   = now_soc_ms / 1000UL;
+        dt_sleep_s     = dt_bench_s;
+        #else
         uint64_t now_epoch = rtcEpochUs();
         if (now_epoch >= rtc.sleep_epoch_us) {
             dt_sleep_s = static_cast<float>(now_epoch - rtc.sleep_epoch_us) / 1e6f;
@@ -403,9 +481,38 @@ static void runCycle() {
         rtc.solar_mwh += 0.5f * (rtc.prev_solar_mw + snap.solar.power_mw) * dt_h;
         rtc.wind_mwh  += 0.5f * (rtc.prev_wind_mw  + snap.wind.power_mw)  * dt_h;
         rtc.uptime_s  += static_cast<uint32_t>(dt_sleep_s + 1.0f);
+        #endif
     }
 
-    // 5. Evaluate thermal / cutoff / removal / tamper / climate faults
+    // 5. Evaluate thermal / cutoff / removal / tamper / climate / sag faults
+    float v_min_cycle = snap.batt.voltage_v;
+    float peak_dis    = (snap.batt.current_ma < 0.0f) ? -snap.batt.current_ma : 0.0f;
+    if (rtc.last_v_min > 0.5f && rtc.last_v_min < v_min_cycle) {
+        v_min_cycle = rtc.last_v_min;
+    }
+    if (rtc.last_peak_dis_ma > peak_dis) {
+        peak_dis = rtc.last_peak_dis_ma;
+    }
+    // Consume carried-over Wi-Fi sag after inspecting it so plugging USB clears it next cycle
+    rtc.last_v_min       = 0.0f;
+    rtc.last_peak_dis_ma = 0.0f;
+
+    if (rtc.brownout_latch > 0) {
+        g_pkt.faults.brownout = true;
+        rtc.brownout_latch--;
+    }
+    if (wake != WakeReason::COLD_BOOT && snap.batt.current_ma > 10.0f && v_min_cycle >= SERVO_MIN_BATT_V) {
+        rtc.brownout_streak = 0;  // solar recharge stabilized rail
+    }
+
+    if (snap.batt.voltage_v >= BATT_REMOVED_V &&
+        (v_min_cycle < BATT_SAG_V_THRESH || (snap.batt.voltage_v - v_min_cycle) >= BATT_SAG_DROP_V)) {
+        g_pkt.faults.volt_sag = true;
+        Serial.printf("[BMS] VOLT_SAG: rest=%.3fV min=%.3fV drop=%.3fV peak=%.0fmA\n",
+                      snap.batt.voltage_v, v_min_cycle,
+                      snap.batt.voltage_v - v_min_cycle, peak_dis);
+    }
+
     g_bms.evaluate(snap, batt_temp_c, g_pkt.faults);
 
     // Battery presence & removal / tamper check
@@ -445,10 +552,12 @@ static void runCycle() {
         }
     }
 
+    #if !BENCH_CONTINUOUS
     g_soc.integrateActive(snap.batt.current_ma, 1.0f);
+    #endif
 
     bool at_rest = fabsf(snap.batt.current_ma) < SOC_REST_MA_THRESH;
-    if (at_rest && snap.batt.current_ma >= 0.0f) {
+    if (at_rest && snap.batt.voltage_v >= 2.5f) {
         g_soc.fuseOcv(snap.batt.voltage_v);
     }
     if (snap.batt.voltage_v >= SOC_FULL_V &&
@@ -469,17 +578,38 @@ static void runCycle() {
     }
     if (rtc.night_count >= NIGHT_CONFIRM_CYCLES) is_night = true;
 
-    // 7. Select sleep tier & detect transitions
+    // 7. Select sleep tier, detect USB vs Battery power, & determine SOC policy mode
     uint8_t prev_tier_num = rtc.tier;
-    bool hibernating = g_bms.isHibernating() ||
-                       (at_rest && snap.batt.voltage_v < BATT_CUTOFF_V);
+    bool usb_powered = (snap.batt.voltage_v < BATT_REMOVED_V) ||
+                       (snap.batt.current_ma > USB_BATT_CURR_THRESH_MA &&
+                        snap.solar.power_mw < 350.0f);
+    bool soc_policy_on = (!usb_powered) || (rtc.force_soc_policy != 0);
+
+    bool hibernating_raw = g_bms.isHibernating() ||
+                           (at_rest && snap.batt.voltage_v >= BATT_REMOVED_V &&
+                            snap.batt.voltage_v < BATT_CUTOFF_V) ||
+                           (snap.batt.voltage_v >= BATT_REMOVED_V &&
+                            v_min_cycle < 3.05f) ||
+                           (rtc.brownout_streak >= 2 && snap.batt.voltage_v < SERVO_MIN_BATT_V);
+    SleepTier tier   = g_tier.evaluate(rtc.soc_pct, hibernating_raw, is_night);
+    bool hibernating = soc_policy_on && hibernating_raw;
     #if BENCH_TEST
-    hibernating = false;            // ignore low-battery cutoff during bench testing
+    if (usb_powered && rtc.force_soc_policy == 0 && rtc.brownout_streak < 2) {
+        hibernating = false;        // USB Full Mode: keep OLED & comms active unless forced into SOC policy
+    }
     #endif
-    SleepTier tier   = g_tier.evaluate(rtc.soc_pct, hibernating, is_night);
-    #if BENCH_TEST
-    tier = SleepTier::FULL;         // keep OLED and comms enabled
-    #endif
+
+    uint8_t wifi_stride = WIFI_STRIDE_T1;
+    if (soc_policy_on) {
+        switch (tier) {
+            case SleepTier::FULL:      wifi_stride = WIFI_STRIDE_T1; break;
+            case SleepTier::NORMAL:    wifi_stride = WIFI_STRIDE_T2; break;
+            case SleepTier::ECO:       wifi_stride = WIFI_STRIDE_T3; break;
+            case SleepTier::LOW_POWER: wifi_stride = WIFI_STRIDE_T4; break;
+            case SleepTier::CRITICAL:  wifi_stride = WIFI_STRIDE_T5; break;
+            case SleepTier::HIBERNATE: wifi_stride = 0; break;
+        }
+    }
     rtc.tier         = static_cast<uint8_t>(tier);
     if (wake != WakeReason::COLD_BOOT && rtc.tier != prev_tier_num) {
         g_pkt.tier_changed = true;
@@ -530,12 +660,18 @@ static void runCycle() {
     }
 
     // 9. Actuate solar tracker (while PIN_SENS_PWR is still HIGH!)
+    // On USB Full Mode (!soc_policy_on), servo runs whenever battery/servo rail >= 3.50V;
+    // when running on battery only (or SOC Policy Mode ON), servo only runs in T1 FULL (SOC >= 80%).
+    bool allow_servo = !hibernating &&
+                       !g_pkt.faults.over_temp &&
+                       !g_pkt.faults.brownout &&
+                       !g_pkt.faults.volt_sag &&
+                       (!soc_policy_on || tier == SleepTier::FULL) &&
+                       (snap.batt.voltage_v >= SERVO_MIN_BATT_V);
     #if !LIVE_TRACKER
     if (!hibernating) {
-        bool can_move = !g_pkt.faults.over_temp &&
-                        snap.batt.voltage_v >= SERVO_MIN_BATT_V;
         g_tracker.update(g_pkt.environment, snap, tier,
-                         rtc.az_deg, rtc.el_deg, can_move,
+                         rtc.az_deg, rtc.el_deg, allow_servo,
                          g_pkt.harvesting.vawt_rpm);
     }
     #else
@@ -543,16 +679,17 @@ static void runCycle() {
     if (!hibernating) {
         static bool s_trk_started = false;
         if (!s_trk_started) {
-            g_live.begin(wake == WakeReason::COLD_BOOT, rtc.el_deg, rtc.trk_gain);
+            g_live.begin(wake == WakeReason::COLD_BOOT, rtc.el_deg, rtc.trk_gain, allow_servo);
+            g_live.setParkedState(rtc.trk_parked != 0);
             #if BENCH_CONTINUOUS
             g_live.startTask();            // always-awake build: track in the background
             #endif
             s_trk_started = true;
         }
-        g_live.setEnabled(BENCH_TEST || snap.batt.voltage_v >= SERVO_MIN_BATT_V);
+        g_live.setEnabled(allow_servo);
         g_live.setRaining(g_pkt.environment.raining);
         #if !BENCH_CONTINUOUS
-        if (!g_pkt.environment.raining && !g_live.isParked()) {
+        if (allow_servo && !g_pkt.environment.raining && !g_live.isParked()) {
             g_live.trackFor(TRK_BURST_MS); // sleep build: track briefly when dry
         }
         g_live.detach();                   // stop servo pulses before deep sleep
@@ -561,8 +698,22 @@ static void runCycle() {
         rtc.az_deg      = 0.0f;
         rtc.el_deg      = g_live.tiltDeg();    // panel tilt vs horizontal (+ = forward)
         rtc.trk_gain    = g_live.gain();
+        rtc.trk_parked  = g_live.isRemoteParked() ? 1 : 0;
     }
     #endif
+
+    // Check battery sag immediately after servo actuation
+    {
+        float v_srv = 0.0f, ma_srv = 0.0f;
+        if (g_power.readBattQuick(v_srv, ma_srv) && v_srv > 0.5f) {
+            if (v_srv < v_min_cycle) v_min_cycle = v_srv;
+            if (ma_srv < 0.0f && (-ma_srv) > peak_dis) peak_dis = -ma_srv;
+            if (snap.batt.voltage_v >= BATT_REMOVED_V &&
+                (v_min_cycle < BATT_SAG_V_THRESH || (snap.batt.voltage_v - v_min_cycle) >= BATT_SAG_DROP_V)) {
+                g_pkt.faults.volt_sag = true;
+            }
+        }
+    }
 
     #if PIN_SENS_PWR >= 0
     digitalWrite(PIN_SENS_PWR, LOW);
@@ -584,9 +735,15 @@ static void runCycle() {
 
     g_pkt.uptime_s                 = rtc.uptime_s + (cycMs() / 1000UL);
     g_pkt.next_wake_s              = next_wake_s;
+    g_pkt.usb_powered              = usb_powered;
+    g_pkt.soc_policy_on            = soc_policy_on;
+    g_pkt.wifi_stride              = wifi_stride;
     g_pkt.battery.voltage_v        = snap.batt.voltage_v;
+    g_pkt.battery.voltage_min_v    = v_min_cycle;
     g_pkt.battery.current_ma       = snap.batt.current_ma;
+    g_pkt.battery.peak_dis_ma      = peak_dis;
     g_pkt.battery.soc_pct          = rtc.soc_pct;
+    g_pkt.battery.coulomb_mah      = rtc.coulomb_mah;
     g_pkt.battery.soc_src          = g_soc.getSocSrc();
     g_pkt.battery.autonomy_hrs     = autonomy;
     g_pkt.battery.tier             = tier;
@@ -598,32 +755,69 @@ static void runCycle() {
     printSensorCheck(snap);
     #endif
 
-    // 11. Hibernate guard — skip OLED & cloud comms
+    // 11. Hibernate / brownout-loop guard — skip OLED & cloud comms cleanly
     if (hibernating) {
-        Serial.println("[SEHIN] HIBERNATE: battery below cutoff, skipping comms.");
+        Serial.println("[SEHIN] HIBERNATE / BROWNOUT-PROTECT: skipping Wi-Fi & servo to save battery.");
+        #if ENABLE_OLED
+        if (BENCH_TEST || g_pkt.faults.brownout) {
+            g_oled.begin();
+            g_oled.update(g_pkt, tier);
+        } else {
+            g_oled.clear();
+        }
+        #endif
+        #if BENCH_CONTINUOUS
+        g_fb.disconnectWifi();
+        rtc.sleep_epoch_us = rtcEpochUs();
+        saveRtc();
+        delay(5000);
+        return;
+        #else
         goto arm_sleep;
+        #endif
     }
 
-    // 12. Optional OLED
+    // 12. Optional OLED (stays ON in USB Full Mode; shuts off below ECO under SOC Policy)
     #if ENABLE_OLED
-    if (tier <= SleepTier::ECO) {
+    if (!soc_policy_on || BENCH_TEST || tier <= SleepTier::ECO ||
+        g_pkt.faults.brownout || g_pkt.faults.volt_sag) {
         g_oled.begin();
         g_oled.update(g_pkt, tier);
+    } else {
+        g_oled.clear();
     }
     #endif
 
-    // 13. Cloud comms (Option A: Direct Firebase RTDB)
+    // 13. Cloud comms (USB Full Mode: 1/1; SOC Policy Mode: tiered Wi-Fi duty cycling)
     #if ENABLE_FIREBASE
     {
-        bool skip_comms = (rtc.wifi_fail_count >= WIFI_FAIL_BACKOFF) &&
-                          (rtc.boot_count % 2 != 0);
+        bool urgent_event = g_pkt.tier_changed || g_pkt.environment.raining ||
+                            g_pkt.faults.over_temp || g_pkt.faults.batt_removed ||
+                            g_pkt.faults.tamper || g_pkt.faults.brownout ||
+                            g_pkt.faults.volt_sag || (g_pkt.charging.newly_reached_pct > 0);
+        bool skip_comms = (wifi_stride == 0) ||
+                          (wifi_stride > 1 && rtc.boot_count > 1 &&
+                           (rtc.boot_count % wifi_stride) != 0 && !urgent_event);
+        if (!skip_comms && rtc.wifi_fail_count >= WIFI_FAIL_BACKOFF && (rtc.boot_count % 2 != 0)) {
+            skip_comms = true;
+        }
         #if BENCH_CONTINUOUS
-        {
+        if (!skip_comms && wifi_stride == 1 && !urgent_event) {
             static uint32_t s_cyc = 0;
             if ((s_cyc++ % BENCH_UPLOAD_EVERY) != 0) skip_comms = true;
         }
         #endif
-        if (!skip_comms) {
+        if (skip_comms) {
+            Serial.printf("[WIFI] Off this wake (Tier T%d %s duty 1/%u, SOC policy=%s)\n",
+                          static_cast<int>(tier), tierModeName(tier),
+                          (unsigned)wifi_stride, soc_policy_on ? "ON" : "USB-FULL");
+            #if BENCH_CONTINUOUS
+            g_fb.disconnectWifi();
+            #endif
+        } else {
+            bool low_power_wifi = soc_policy_on &&
+                                  ((tier >= SleepTier::ECO) || g_pkt.faults.volt_sag ||
+                                   (rtc.brownout_streak > 0));
             g_pkt.active_ms = cycMs();
             bool reset_energy = false;
             RemoteCmd cmd = RemoteCmd::NONE;
@@ -632,7 +826,14 @@ static void runCycle() {
                                         rtc.last_alert_ts,
                                         rtc.demo_override,
                                         rtc.demo_interval_s,
-                                        reset_energy, cmd);
+                                        rtc.force_soc_policy,
+                                        reset_energy, cmd,
+                                        low_power_wifi);
+            // Save Wi-Fi loaded voltage sag for next cycle's OLED & BMS evaluation
+            if (g_pkt.battery.voltage_min_v > 0.5f && g_pkt.battery.voltage_min_v < snap.batt.voltage_v) {
+                rtc.last_v_min       = g_pkt.battery.voltage_min_v;
+                rtc.last_peak_dis_ma = g_pkt.battery.peak_dis_ma;
+            }
             if (!ok) {
                 if (rtc.wifi_fail_count < 255) rtc.wifi_fail_count++;
                 g_pkt.faults.wifi_degraded = (rtc.wifi_fail_count >= WIFI_FAIL_BACKOFF);
@@ -649,7 +850,8 @@ static void runCycle() {
             if (cmd == RemoteCmd::PARK) {
                 #if LIVE_TRACKER
                 g_live.parkHorizontal();
-                rtc.el_deg = g_live.tiltDeg();
+                rtc.el_deg     = g_live.tiltDeg();
+                rtc.trk_parked = 1;
                 #elif ENABLE_SOLAR_TRACKER
                 g_tracker.park();
                 rtc.az_deg = PARK_AZ_DEG;
@@ -665,8 +867,16 @@ static void runCycle() {
                 delay(SENSOR_SETTLE_MS);
                 #endif
                 #if LIVE_TRACKER
-                (void)can_move;
-                g_live.setRaining(false);
+                g_live.forceTrack();
+                g_live.setEnabled(can_move);
+                rtc.trk_parked = 0;
+                #if !BENCH_CONTINUOUS
+                if (can_move) {
+                    g_live.trackFor(TRK_BURST_MS);
+                    g_live.detach();
+                }
+                #endif
+                rtc.el_deg = g_live.tiltDeg();
                 #else
                 g_tracker.update(g_pkt.environment, snap, SleepTier::FULL,
                                  rtc.az_deg, rtc.el_deg, can_move,
@@ -717,7 +927,9 @@ arm_sleep:
     rtc.hibernating     = g_bms.isHibernating() ? 1 : 0;
     rtc.home_done_tonight = g_tracker.homeDoneTonight() ? 1 : 0;
     rtc.planned_sleep_s = next_wake_s;
+    #if !BENCH_CONTINUOUS
     rtc.uptime_s       += (cycMs() / 1000UL);
+    #endif
     rtc.sleep_epoch_us  = rtcEpochUs();
     saveRtc();
 

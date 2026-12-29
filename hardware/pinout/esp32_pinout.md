@@ -1,7 +1,6 @@
-# SEHIN — ESP32-WROOM-32 Pinout & Option 1 Power Topology
+# SEHIN — ESP32-WROOM-32 Pinout & Power Topology
 
-> **`firmware/include/pins.h` is the single source of truth.
-> Aligned with: SEHIN full connections guide (Option 1).**
+> **`firmware/include/pins.h` is the single source of truth for Stages 1–3.**
 
 ## ESP32 GPIO Map
 

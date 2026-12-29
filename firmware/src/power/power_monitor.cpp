@@ -139,6 +139,13 @@ PowerSnapshot PowerMonitor::readAll() {
     return s;
 }
 
+bool PowerMonitor::readBattQuick(float& v_out, float& ma_out) {
+    if (!_ready) return false;
+    v_out  = channelBusV(3);
+    ma_out = static_cast<float>(BATT_CURRENT_SIGN) * channelCurrentMa(3);
+    return true;
+}
+
 void PowerMonitor::powerDown() {
     if (!_ready) return;
     // Write power-down config (all conv off)

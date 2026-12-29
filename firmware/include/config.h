@@ -212,6 +212,35 @@
 #define SERVO_MIN_BATT_V     3.50f    // tune from Stage-1 test
 #endif
 
+#ifndef BATT_SAG_V_THRESH
+#define BATT_SAG_V_THRESH    3.35f    // loaded voltage sag warning threshold (true low-V danger)
+#endif
+
+#ifndef BATT_SAG_DROP_V
+#define BATT_SAG_DROP_V      0.55f    // >= 550 mV drop under load warns of weak cell / bad holder
+#endif
+
+#ifndef USB_BATT_CURR_THRESH_MA
+#define USB_BATT_CURR_THRESH_MA -35.0f // batt current > this (with solar < 350 mW) => USB 5V is supplying ESP32
+#endif
+
+// SOC-gated Wi-Fi upload cadence (1 = every wake, N = every Nth wake; alerts bypass)
+#ifndef WIFI_STRIDE_T1
+#define WIFI_STRIDE_T1       1        // T1 FULL (>=80%)
+#endif
+#ifndef WIFI_STRIDE_T2
+#define WIFI_STRIDE_T2       1        // T2 NORMAL (50-80%)
+#endif
+#ifndef WIFI_STRIDE_T3
+#define WIFI_STRIDE_T3       2        // T3 ECO (30-50%) -> Wi-Fi every 2nd cycle
+#endif
+#ifndef WIFI_STRIDE_T4
+#define WIFI_STRIDE_T4       4        // T4 LOW_POWER (15-30%) -> Wi-Fi every 4th cycle
+#endif
+#ifndef WIFI_STRIDE_T5
+#define WIFI_STRIDE_T5       6        // T5 CRITICAL (<15%) -> Wi-Fi every 6th cycle
+#endif
+
 // ── Tier scheduler ───────────────────────────────────────────
 #ifndef TIER_HYST_PCT
 #define TIER_HYST_PCT        3.0f
@@ -305,4 +334,4 @@
 #endif
 
 // ── RTC magic for state validation ───────────────────────────
-#define RTC_MAGIC            0xABCD1234UL
+#define RTC_MAGIC            0xABCD1236UL

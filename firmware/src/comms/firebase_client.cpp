@@ -13,6 +13,9 @@
 #include "../../include/config.h"
 #include "../../include/secrets.h"
 #include "../../include/bench.h"
+#include "../power/power_monitor.h"
+
+extern PowerMonitor g_power;
 
 #ifndef NODE_ID
 #define NODE_ID "node01"
@@ -53,11 +56,15 @@ void FirebaseClient::makeUrl(char* out, size_t out_len, const char* path) const 
 }
 
 // ── Wi-Fi connect (with RTC BSSID/channel fast-reconnect) ────
-bool FirebaseClient::connectWifi() {
-    if (WiFi.status() == WL_CONNECTED) return true;
+bool FirebaseClient::connectWifi(bool low_power_wifi) {
+    if (WiFi.status() == WL_CONNECTED) {
+        WiFi.setTxPower(low_power_wifi ? WIFI_POWER_11dBm : WIFI_POWER_15dBm);
+        return true;
+    }
 
     uint32_t t0 = millis();
     WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(low_power_wifi ? WIFI_POWER_11dBm : WIFI_POWER_15dBm);
 
     IPAddress ip, gw, sn, dns1, dns2;
     if (ip.fromString(STATIC_IP) && ip != IPAddress(0, 0, 0, 0)) {
@@ -124,7 +131,7 @@ bool FirebaseClient::putJson(const char* path, const char* payload) {
     http.setTimeout(FIREBASE_HTTP_TIMEOUT_MS);
     if (!http.begin(url)) return false;
     http.addHeader("Content-Type", "application/json");
-    int code = http.PUT(reinterpret_cast<const uint8_t*>(payload), strlen(payload));
+    int code = http.PUT(const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(payload)), strlen(payload));
     http.end();
     Serial.printf("[FB] PUT %s -> %d\n", path, code);
     return (code >= 200 && code < 300);
@@ -137,7 +144,7 @@ bool FirebaseClient::postJson(const char* path, const char* payload) {
     http.setTimeout(FIREBASE_HTTP_TIMEOUT_MS);
     if (!http.begin(url)) return false;
     http.addHeader("Content-Type", "application/json");
-    int code = http.POST(reinterpret_cast<const uint8_t*>(payload), strlen(payload));
+    int code = http.POST(const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(payload)), strlen(payload));
     http.end();
     Serial.printf("[FB] POST %s -> %d\n", path, code);
     return (code >= 200 && code < 300);
@@ -170,9 +177,12 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     doc["wake"]        = p.wake_reason;
     doc["boot_count"]  = p.boot_count;
     doc["seq"]         = p.boot_count;
-    doc["uptime_s"]    = p.uptime_s;
-    doc["active_ms"]   = p.active_ms;
-    doc["next_wake_s"] = p.next_wake_s;
+    doc["uptime_s"]           = p.uptime_s;
+    doc["active_ms"]          = p.active_ms;
+    doc["next_wake_s"]        = p.next_wake_s;
+    doc["power_source"]       = p.usb_powered ? "USB" : "BATTERY";
+    doc["soc_policy_enforced"] = p.soc_policy_on;
+    doc["wifi_stride"]        = p.wifi_stride;
     doc["ts"]          = static_cast<uint64_t>(p.timestamp_s);
     JsonObject srvTs   = doc["server_ts"].to<JsonObject>();
     srvTs[".sv"]       = "timestamp";
@@ -198,9 +208,13 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     // Battery (Stage 1 v/ma/state + Stage 2 SOC/tier/temp/autonomy)
     JsonObject batt = doc["battery"].to<JsonObject>();
     batt["v"]            = roundTo(p.battery.voltage_v, 1000.0f);
+    batt["v_min"]        = roundTo(p.battery.voltage_min_v > 0.0f ? p.battery.voltage_min_v : p.battery.voltage_v, 1000.0f);
+    batt["sag_v"]        = roundTo(p.battery.voltage_min_v > 0.0f ? fmaxf(0.0f, p.battery.voltage_v - p.battery.voltage_min_v) : 0.0f, 1000.0f);
     batt["ma"]           = roundTo(p.battery.current_ma, 10.0f);
+    batt["peak_dis_ma"]  = roundTo(p.battery.peak_dis_ma, 10.0f);
     batt["state"]        = batteryStateName(p.battery.current_ma);
     batt["soc_pct"]      = roundTo(p.battery.soc_pct, 10.0f);
+    batt["coulomb_mah"]  = roundTo(p.battery.coulomb_mah, 10.0f);
     batt["soc_src"]      = socSrcName(p.battery.soc_src);
     batt["temp_c"]       = roundTo(p.battery.temp_c, 10.0f);
     batt["autonomy_hrs"] = roundTo(p.battery.autonomy_hrs, 10.0f);
@@ -244,6 +258,7 @@ size_t FirebaseClient::buildJson(const TelemetryPacket& p,
     if (p.faults.batt_removed)     faults.add("BATT_REMOVED");
     if (p.faults.extreme_humidity) faults.add("EXTREME_HUMIDITY");
     if (p.faults.tamper)           faults.add("TAMPER");
+    if (p.faults.volt_sag)         faults.add("VOLT_SAG");
 
     return serializeJson(doc, buf, buf_len);
 }
@@ -289,6 +304,7 @@ void FirebaseClient::publishAlerts(const TelemetryPacket& pkt,
         { pkt.faults.extreme_humidity, "EXTREME_HUMIDITY", 8 },
         { pkt.faults.tamper,           "TAMPER",           9 },
         { pkt.tier_changed,            "SLEEP_TIER",       10 },
+        { pkt.faults.volt_sag,         "VOLT_SAG",         11 },
     };
 
     for (const auto& a : alerts) {
@@ -335,6 +351,7 @@ void FirebaseClient::checkResetFlag(bool& reset_energy_out) {
 void FirebaseClient::fetchConfigAndCommands(uint32_t& last_cmd_id,
                                             uint8_t& demo_override,
                                             uint16_t& demo_interval_s,
+                                            uint8_t& force_soc_policy,
                                             RemoteCmd& pending_cmd_out) {
     pending_cmd_out = RemoteCmd::NONE;
     String body;
@@ -347,6 +364,9 @@ void FirebaseClient::fetchConfigAndCommands(uint32_t& last_cmd_id,
 
     if (!doc["demo_override"].isNull()) {
         demo_override = doc["demo_override"].as<int>() ? 1 : 0;
+    }
+    if (!doc["force_soc_policy"].isNull()) {
+        force_soc_policy = doc["force_soc_policy"].as<int>() ? 1 : 0;
     }
     if (!doc["push_interval_s"].isNull()) {
         int s = doc["push_interval_s"].as<int>();
@@ -385,12 +405,25 @@ bool FirebaseClient::publishCycle(TelemetryPacket& pkt,
                                   uint32_t* last_alert_ts,
                                   uint8_t& demo_override,
                                   uint16_t& demo_interval_s,
+                                  uint8_t& force_soc_policy,
                                   bool& reset_energy_out,
-                                  RemoteCmd& pending_cmd_out) {
+                                  RemoteCmd& pending_cmd_out,
+                                  bool low_power_wifi) {
     reset_energy_out = false;
     pending_cmd_out  = RemoteCmd::NONE;
 
-    if (!connectWifi()) return false;
+    if (!connectWifi(low_power_wifi)) return false;
+
+    // Sample battery immediately under active Wi-Fi radio draw
+    float v_wf = 0.0f, ma_wf = 0.0f;
+    if (g_power.readBattQuick(v_wf, ma_wf) && v_wf > 0.5f) {
+        if (pkt.battery.voltage_min_v <= 0.0f || v_wf < pkt.battery.voltage_min_v) {
+            pkt.battery.voltage_min_v = v_wf;
+        }
+        if (ma_wf < 0.0f && (-ma_wf) > pkt.battery.peak_dis_ma) {
+            pkt.battery.peak_dis_ma = -ma_wf;
+        }
+    }
 
     syncNtpIfNeeded();
     time_t now_epoch = time(nullptr);
@@ -409,7 +442,16 @@ bool FirebaseClient::publishCycle(TelemetryPacket& pkt,
         publishAlerts(pkt, last_alert_ts, pkt.uptime_s);
         checkResetFlag(reset_energy_out);
         fetchConfigAndCommands(last_cmd_id, demo_override,
-                               demo_interval_s, pending_cmd_out);
+                               demo_interval_s, force_soc_policy, pending_cmd_out);
+    }
+
+    if (g_power.readBattQuick(v_wf, ma_wf) && v_wf > 0.5f) {
+        if (pkt.battery.voltage_min_v <= 0.0f || v_wf < pkt.battery.voltage_min_v) {
+            pkt.battery.voltage_min_v = v_wf;
+        }
+        if (ma_wf < 0.0f && (-ma_wf) > pkt.battery.peak_dis_ma) {
+            pkt.battery.peak_dis_ma = -ma_wf;
+        }
     }
 
     #if !BENCH_CONTINUOUS

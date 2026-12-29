@@ -7,6 +7,7 @@
 
 #include "../../include/types.h"
 #include <stdint.h>
+#include <stddef.h>
 
 class SehinMqttClient {
 public:

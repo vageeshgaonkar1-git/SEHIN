@@ -17,6 +17,9 @@ public:
     // Clamps source channels to ≥ 0 (noise protection).
     PowerSnapshot readAll();
 
+    // Fast single-channel battery sample (Ch3) for sag checks under servo / Wi-Fi load.
+    bool readBattQuick(float& v_out, float& ma_out);
+
     // Put INA3221 into power-down mode before deep sleep.
     void powerDown();
 

@@ -16,7 +16,13 @@ bool BmsGuard::begin() {
     ds_sensors.setWaitForConversion(false);   // async mode
     int count = ds_sensors.getDeviceCount();
     if (count == 0) {
+        delay(15);
+        ds_sensors.begin();
+        count = ds_sensors.getDeviceCount();
+    }
+    if (count == 0) {
         Serial.println("[BMS] DS18B20 not found on bus");
+        _ready = false;
         return false;
     }
     Serial.printf("[BMS] DS18B20 found (%d device)\n", count);

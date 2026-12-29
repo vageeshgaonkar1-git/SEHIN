@@ -10,6 +10,7 @@
 class OledDisplay {
 public:
     bool begin();
+    void showBooting(const char* status = "Initializing...");
     void update(const TelemetryPacket& pkt, SleepTier tier);
     void clear();
 };

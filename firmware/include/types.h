@@ -57,17 +57,20 @@ struct FaultFlags {
     bool batt_removed     : 1;
     bool extreme_humidity : 1;
     bool tamper           : 1;
-    uint8_t _reserved     : 7;
+    bool volt_sag         : 1;
+    uint8_t _reserved     : 6;
 
     void clear() {
         over_temp = sensor_fault = brownout =
         cold_charge = wifi_degraded = low_soc =
-        batt_removed = extreme_humidity = tamper = false;
+        batt_removed = extreme_humidity = tamper =
+        volt_sag = false;
     }
     bool any() const {
         return over_temp || sensor_fault || brownout ||
                cold_charge || wifi_degraded || low_soc ||
-               batt_removed || extreme_humidity || tamper;
+               batt_removed || extreme_humidity || tamper ||
+               volt_sag;
     }
 };
 
@@ -109,13 +112,16 @@ struct EnvSnapshot {
 
 // ── Battery snapshot ─────────────────────────────────────────
 struct BattSnapshot {
-    float    voltage_v    = 0.0f;
-    float    current_ma   = 0.0f;   // + charging, – discharging
-    float    soc_pct      = 50.0f;
-    SocSrc   soc_src      = SocSrc::OCV;
-    float    temp_c       = 25.0f;
-    float    autonomy_hrs = 0.0f;
-    SleepTier tier        = SleepTier::NORMAL;
+    float    voltage_v     = 0.0f;
+    float    voltage_min_v = 0.0f;  // lowest terminal voltage observed under load
+    float    current_ma    = 0.0f;  // + charging, – discharging
+    float    peak_dis_ma   = 0.0f;  // largest discharge magnitude observed
+    float    soc_pct       = 50.0f;
+    float    coulomb_mah   = 1100.0f;
+    SocSrc   soc_src       = SocSrc::OCV;
+    float    temp_c        = 25.0f;
+    float    autonomy_hrs  = 0.0f;
+    SleepTier tier         = SleepTier::NORMAL;
 };
 
 // ── Charging milestone snapshot ─────────────────────────────
@@ -141,6 +147,9 @@ struct TelemetryPacket {
     uint64_t timestamp_s    = 0;        // Unix epoch seconds (NTP synced)
     bool     tier_changed   = false;
     uint8_t  prev_tier      = 2;
+    bool     usb_powered    = false;
+    bool     soc_policy_on  = true;
+    uint8_t  wifi_stride    = 1;
 
     PowerSnapshot    power;
     BattSnapshot     battery;

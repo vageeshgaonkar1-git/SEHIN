@@ -8,6 +8,8 @@
 
 #include "../../include/types.h"
 #include <stdint.h>
+#include <Arduino.h>
+#include <stddef.h>
 
 enum class RemoteCmd : uint8_t {
     NONE        = 0,
@@ -27,16 +29,19 @@ public:
                       uint32_t* last_alert_ts,
                       uint8_t& demo_override,
                       uint16_t& demo_interval_s,
+                      uint8_t& force_soc_policy,
                       bool& reset_energy_out,
-                      RemoteCmd& pending_cmd_out);
+                      RemoteCmd& pending_cmd_out,
+                      bool low_power_wifi = false);
+
+    void disconnectWifi();
 
     // JSON serialiser (public for diagnostics/testing)
     size_t buildJson(const TelemetryPacket& pkt, char* buf, size_t buf_len);
 
 private:
-    bool connectWifi();
+    bool connectWifi(bool low_power_wifi = false);
     void syncNtpIfNeeded();
-    void disconnectWifi();
 
     void makeUrl(char* out, size_t out_len, const char* path) const;
     bool putJson(const char* path, const char* payload);
@@ -51,5 +56,6 @@ private:
     void fetchConfigAndCommands(uint32_t& last_cmd_id,
                                 uint8_t& demo_override,
                                 uint16_t& demo_interval_s,
+                                uint8_t& force_soc_policy,
                                 RemoteCmd& pending_cmd_out);
 };

@@ -22,47 +22,65 @@ void LiveTracker::computeGeometry() {
 
 float LiveTracker::tiltDeg() const { return fwdSign_ * (angle_ - angleHome_); }
 
-bool LiveTracker::holding() const { return fabsf(diff_) <= TRK_DEADBAND; }
+bool LiveTracker::holding() const { return !moving_ && fabsf(diff_) <= TRK_DEADBAND; }
 
-// Average many samples so 50/100 Hz lamp flicker does not matter
+// Fast 16-sample average (~4 ms) to smooth 50/100 Hz flicker without sluggish lag
 static int readAvg(int pin) {
     uint32_t sum = 0;
-    for (int i = 0; i < 32; i++) { sum += analogRead(pin); delayMicroseconds(300); }
-    return (int)(sum / 32);
+    for (int i = 0; i < 16; i++) { sum += analogRead(pin); delayMicroseconds(200); }
+    return (int)(sum / 16);
+}
+
+void LiveTracker::attachServo() {
+    if (attached_) return;
+    s_servo.setPeriodHertz(50);
+    s_servo.attach(TRK_PIN_SERVO, 500, 2400);
+    attached_    = true;
+    lastWritten_ = -1;
 }
 
 void LiveTracker::moveTo(float a) {
     angle_ = constrain(a, angleLo_, angleHi_);
-    if (attached_) s_servo.write((int)lroundf(angle_));
+    attachServo();
+    int deg = (int)lroundf(angle_);
+    if (deg != lastWritten_) {
+        s_servo.write(deg);
+        lastWritten_ = deg;
+    }
 }
 
 // Move slowly (about 1 degree per 15 ms) so the panel does not jerk
 void LiveTracker::rampTo(float target) {
+    busy_ = true;
     target = constrain(target, angleLo_, angleHi_);
+    attachServo();
     while (fabsf(target - angle_) > 0.5f) {
         moveTo(angle_ + (target > angle_ ? 1.0f : -1.0f));
         delay(15);
     }
     moveTo(target);
+    delay(200);
+    detach();
+    busy_ = false;
 }
 
-// Measure both sensors under uniform light (torch off) and work out a gain that
-// makes them read the same. After this only a real light difference moves the panel.
+// Measure both sensors under uniform light and clamp gain so boot shadows don't skew it
 void LiveTracker::calibrate() {
     float sf = 0, sb = 0;
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 12; i++) {
         sf += brightness(readAvg(TRK_PIN_LDR_FRONT));
         sb += brightness(readAvg(TRK_PIN_LDR_BACK));
         delay(10);
     }
-    float bf = sf / 20, bb = sb / 20;
-    gainF_ = (bf > 50.0f && bb > 50.0f) ? (bb / bf) : 1.0f;
+    float bf = sf / 12.0f, bb = sb / 12.0f;
+    float ratio = (bf > 100.0f && bb > 100.0f) ? (bb / bf) : 1.0f;
+    gainF_ = constrain(ratio, 0.75f, 1.35f);
     emaF_ = bf; emaB_ = bb;
     Serial.printf("[TRK] calibrated: front=%.0f back=%.0f -> front gain=%.2f\n", bf, bb, gainF_);
 }
 
 // ── lifecycle ────────────────────────────────────────────────
-void LiveTracker::begin(bool coldStart, float savedTiltDeg, float savedGain) {
+void LiveTracker::begin(bool coldStart, float savedTiltDeg, float savedGain, bool allowServoMove) {
     analogSetPinAttenuation(TRK_PIN_LDR_FRONT, ADC_11db);
     analogSetPinAttenuation(TRK_PIN_LDR_BACK,  ADC_11db);
     pinMode(TRK_PIN_LDR_FRONT, INPUT);
@@ -70,23 +88,24 @@ void LiveTracker::begin(bool coldStart, float savedTiltDeg, float savedGain) {
 
     computeGeometry();
 
-    s_servo.setPeriodHertz(50);
-    s_servo.attach(TRK_PIN_SERVO, 500, 2400);
-    attached_ = true;
-
     if (coldStart) {
-        angle_ = TRK_ANGLE_BEHIND;             // assume panel starts at max-behind
-        s_servo.write((int)lroundf(angle_));
-        delay(600);
-        rampTo(angleHome_);                    // then tilt up to horizontal, slowly
-        delay(300);
-        Serial.println("[TRK] calibrating - keep any torch OFF for 1 second...");
+        if (allowServoMove) {
+            angle_ = TRK_ANGLE_BEHIND;
+            attachServo();
+            s_servo.write((int)lroundf(angle_));
+            delay(450);
+            rampTo(angleHome_);                    // tilt smoothly to horizontal, then detach
+            delay(150);
+        } else {
+            angle_ = angleHome_;
+            detach();
+            Serial.println("[TRK] Low batt/brownout: skipped cold-boot servo sweep");
+        }
+        Serial.println("[TRK] calibrating - keep any torch OFF...");
         calibrate();
     } else {
-        gainF_ = (savedGain > 0.2f && savedGain < 5.0f) ? savedGain : 1.0f;
+        gainF_ = (savedGain >= 0.75f && savedGain <= 1.35f) ? savedGain : 1.0f;
         angle_ = constrain(angleHome_ + fwdSign_ * savedTiltDeg, angleLo_, angleHi_);
-        s_servo.write((int)lroundf(angle_));   // go straight back to where it was
-        delay(200);
         emaF_ = brightness(readAvg(TRK_PIN_LDR_FRONT));
         emaB_ = brightness(readAvg(TRK_PIN_LDR_BACK));
     }
@@ -95,44 +114,94 @@ void LiveTracker::begin(bool coldStart, float savedTiltDeg, float savedGain) {
 void LiveTracker::detach() {
     if (!attached_) return;
     s_servo.detach();
-    pinMode(TRK_PIN_SERVO, INPUT);             // high-Z during deep sleep
-    attached_ = false;
+    pinMode(TRK_PIN_SERVO, OUTPUT);
+    digitalWrite(TRK_PIN_SERVO, LOW);          // clean LOW idle (never leave servo signal floating)
+    attached_    = false;
+    lastWritten_ = -1;
+}
+
+void LiveTracker::setEnabled(bool en) {
+    enabled_ = en;
+    if (!en && attached_) {
+        moving_ = false;
+        detach();
+    }
 }
 
 void LiveTracker::parkHorizontal() {
-    parked_ = true;
-    if (attached_) {
-        rampTo(angleHome_);
-    }
-    Serial.println("[TRK] Parked horizontal (0 deg tilt)");
+    remoteParked_ = true;
+    moving_ = false;
+    rampTo(angleHome_);
+    Serial.println("[TRK] Parked horizontal (0 deg tilt — remote/manual park)");
+}
+
+void LiveTracker::forceTrack() {
+    remoteParked_ = false;
+    rainParked_   = false;
+    tracking_     = true;
+    enabled_      = true;
+    moving_       = true;
+    idleTicks_    = 0;
+    Serial.println("[TRK] FORCE_TRACK: park cleared, tracking active");
 }
 
 void LiveTracker::setRaining(bool raining) {
-    if (raining && !parked_) {
-        parkHorizontal();
-    } else if (!raining && parked_) {
-        parked_ = false;
+    if (raining && !rainParked_) {
+        rainParked_ = true;
+        moving_ = false;
+        rampTo(angleHome_);
+        Serial.println("[TRK] Rain detected — parked horizontal (0 deg tilt)");
+    } else if (!raining && rainParked_) {
+        rainParked_ = false;
         Serial.println("[TRK] Rain cleared — tracking resumed");
     }
 }
 
 // ── one control step ─────────────────────────────────────────
 void LiveTracker::step() {
+    if (busy_) return;
     int rawF = readAvg(TRK_PIN_LDR_FRONT);
     int rawB = readAvg(TRK_PIN_LDR_BACK);
-    emaF_ = 0.6f * emaF_ + 0.4f * brightness(rawF);     // light smoothing
-    emaB_ = 0.6f * emaB_ + 0.4f * brightness(rawB);
+    emaF_ = 0.35f * emaF_ + 0.65f * brightness(rawF);   // responsive smoothing
+    emaB_ = 0.35f * emaB_ + 0.65f * brightness(rawB);
 
-    // Compare the sensors AFTER matching their gain under uniform light:
-    // tube light / daylight lights both the same -> diff ~ 0 -> panel stays still.
     bF_ = emaF_ * gainF_;
     bB_ = emaB_;
     float total = bF_ + bB_;
-    diff_ = (total > 1.0f) ? (bF_ - bB_) / total : 0.0f;    // -1..+1, + = front brighter
+    diff_ = (total > 1.0f) ? (bF_ - bB_) / total : 0.0f;
 
-    if (enabled_ && tracking_ && !parked_ && attached_ && total > TRK_MIN_TOTAL && fabsf(diff_) > TRK_DEADBAND) {
-        float stepDeg = constrain(TRK_GAIN * diff_, -TRK_MAX_STEP, TRK_MAX_STEP);  // + = tilt forward
-        moveTo(angle_ + fwdSign_ * direction_ * stepDeg);
+    if (!enabled_ || !tracking_ || isParked() || total <= TRK_MIN_TOTAL) {
+        moving_ = false;
+        detach();
+        return;
+    }
+
+    float absDiff = fabsf(diff_);
+    if (!moving_ && absDiff > TRK_DEADBAND) {
+        moving_    = true;
+        idleTicks_ = 0;
+    } else if (moving_ && absDiff <= TRK_DEADBAND_STOP) {
+        moving_    = false;
+        idleTicks_ = 0;
+    }
+
+    if (moving_) {
+        float stepDeg = constrain(TRK_GAIN * diff_, -TRK_MAX_STEP, TRK_MAX_STEP);
+        float target  = constrain(angle_ + fwdSign_ * direction_ * stepDeg, angleLo_, angleHi_);
+        if (fabsf(target - angle_) >= 0.5f) {
+            moveTo(target);
+            idleTicks_ = 0;
+        } else {
+            // Reached end-stop — let servo finish travel (~480 ms) then detach
+            if (++idleTicks_ >= 12) {
+                moving_ = false;
+                detach();
+            }
+        }
+    } else {
+        if (attached_ && ++idleTicks_ >= 12) {
+            detach();
+        }
     }
 }
 

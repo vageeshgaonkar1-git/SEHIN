@@ -34,8 +34,10 @@ let g_scenario      = 'midday';
 let g_customSim     = false;
 let g_pollIntervalS = 10;
 let g_pollTimer     = null;
-let g_lastFreshMs   = 0;
-let g_lastPacketSig = '';
+let g_lastFreshMs      = 0;
+let g_lastPacketSig    = '';
+let g_forceSocPolicy   = false;
+let g_effectivePollS   = 10;
 let g_demoSeq       = 0;
 let g_demoSolarMwh  = 655.0;
 let g_demoWindMwh   = 18.4;
@@ -457,15 +459,22 @@ function normalize(d) {
   const wMw  = parseFloat(d.wind?.mw    ?? d.power?.wind_mw    ?? (wV * wMa));
   const wRaw = parseFloat(d.wind?.raw_v ?? d.power?.wind_raw_v ?? 0);
 
-  const bV   = parseFloat(d.battery?.v  ?? d.battery?.voltage_v  ?? 0);
-  const bMa  = parseFloat(d.battery?.ma ?? d.battery?.current_ma ?? 0);
-  const bState = d.battery?.state ?? (bMa > 5 ? 'charging' : bMa < -5 ? 'discharging' : 'idle');
+  const bV       = parseFloat(d.battery?.v  ?? d.battery?.voltage_v  ?? 0);
+  const bVmin    = parseFloat(d.battery?.v_min ?? bV);
+  const bSag     = parseFloat(d.battery?.sag_v ?? Math.max(0, bV - bVmin));
+  const bMa      = parseFloat(d.battery?.ma ?? d.battery?.current_ma ?? 0);
+  const bPeakDis = parseFloat(d.battery?.peak_dis_ma ?? (bMa < 0 ? -bMa : 0));
+  const bState   = d.battery?.state ?? (bMa > 5 ? 'charging' : bMa < -5 ? 'discharging' : 'idle');
 
-  const soc    = d.battery?.soc_pct !== undefined ? parseFloat(d.battery.soc_pct) : ocvToSoc(bV);
-  const socSrc = d.battery?.soc_src ?? 'OCV';
+  const soc         = d.battery?.soc_pct !== undefined ? parseFloat(d.battery.soc_pct) : ocvToSoc(bV);
+  const coulombMah  = d.battery?.coulomb_mah !== undefined ? parseFloat(d.battery.coulomb_mah) : (BATT_AH * 1000 * soc / 100);
+  const socSrc      = d.battery?.soc_src ?? 'OCV';
   const fallbackTier = tierFromSoc(soc, bV);
-  const tierNum  = parseInt(d.battery?.sleep_tier ?? fallbackTier.num, 10);
-  const tierMode = d.battery?.mode ?? fallbackTier.mode;
+  const tierNum     = parseInt(d.battery?.sleep_tier ?? fallbackTier.num, 10);
+  const tierMode    = d.battery?.mode ?? fallbackTier.mode;
+  const pwrSource   = d.power_source ?? ((bMa > -35 && sMw < 350) ? 'USB' : 'BATTERY');
+  const socPolicyOn = d.soc_policy_enforced !== undefined ? Boolean(d.soc_policy_enforced) : (pwrSource !== 'USB');
+  const wifiStride  = d.wifi_stride !== undefined ? parseInt(d.wifi_stride, 10) : (socPolicyOn ? (tierNum >= 6 ? 0 : tierNum === 5 ? 6 : tierNum === 4 ? 4 : tierNum === 3 ? 2 : 1) : 1);
 
   const totMw  = sMw + wMw;
   const sShare = parseFloat(d.solar_share_pct ?? d.power?.solar_share_pct ?? (totMw > 0.1 ? sMw / totMw * 100 : 0));
@@ -500,7 +509,8 @@ function normalize(d) {
     sShare, wShare, loadMw,
     sMwh: parseFloat(d.solar_mwh ?? 0),
     wMwh: parseFloat(d.wind_mwh  ?? 0),
-    bV, bMa, bState, soc, socSrc, tierNum, tierMode,
+    bV, bVmin, bSag, bMa, bPeakDis, bState, soc, coulombMah, socSrc, tierNum, tierMode,
+    pwrSource, socPolicyOn, wifiStride,
     bTemp, autHrs, az, el, rpm, lux, raining, envTemp, envHum, faults,
     chgLastM: parseInt(chg.last_milestone_pct ?? 0, 10),
     dur25_50: parseInt(chg.dur_25_50_s ?? 0, 10),
@@ -536,7 +546,7 @@ function pushReading(n, customTime = null) {
       <td style="color:#facc15;">${r.sMw}</td>
       <td style="color:#c084fc;">${r.wV}</td>
       <td style="color:#c084fc;">${r.wMa}</td>
-      <td style="color:#c084fc;">${r.rpm}</td>
+      <td class="demo-only" style="color:#c084fc;">${r.rpm}</td>
       <td style="color:#4ade80;">${r.bV}</td>
       <td style="color:#86efac;">${r.soc}%</td>
       <td>${r.lux}</td>
@@ -546,9 +556,13 @@ function pushReading(n, customTime = null) {
 
 function exportCSV() {
   if (!readings.length) return;
-  const hdr = 'Time,Sol_V,Sol_mA,Sol_mW,Wind_V,Wind_mA,Wind_mW,RPM,Bat_V,Bat_mA,SOC_pct,Lux,State\n';
-  const body = readings.map(r =>
-    `${r.t},${r.sV},${r.sMa},${r.sMw},${r.wV},${r.wMa},${r.wMw},${r.rpm},${r.bV},${r.bMa},${r.soc},${r.lux},${r.bs}`
+  const includeRpm = (g_mode === 'demo');
+  const hdr = includeRpm
+    ? 'Time,Sol_V,Sol_mA,Sol_mW,Wind_V,Wind_mA,Wind_mW,RPM,Bat_V,Bat_mA,SOC_pct,Lux,State\n'
+    : 'Time,Sol_V,Sol_mA,Sol_mW,Wind_V,Wind_mA,Wind_mW,Bat_V,Bat_mA,SOC_pct,Lux,State\n';
+  const body = readings.map(r => includeRpm
+    ? `${r.t},${r.sV},${r.sMa},${r.sMw},${r.wV},${r.wMa},${r.wMw},${r.rpm},${r.bV},${r.bMa},${r.soc},${r.lux},${r.bs}`
+    : `${r.t},${r.sV},${r.sMa},${r.sMw},${r.wV},${r.wMa},${r.wMw},${r.bV},${r.bMa},${r.soc},${r.lux},${r.bs}`
   ).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([hdr + body], { type: 'text/csv' }));
@@ -637,16 +651,37 @@ function render(rawPayload, skipHistoryPush = false) {
   st('svgSolarIv', `${n.sMa.toFixed(1)} mA · ${n.sV.toFixed(2)} V`);
   st('svgSolarMw', `Power: ${n.sMw.toFixed(1)} mW · ${Math.round(n.az)}°/${Math.round(n.el)}°`);
   st('svgWindIv',  `${n.wMa.toFixed(1)} mA · ${n.wV.toFixed(2)} V`);
-  st('svgWindMw',  `Power: ${n.wMw.toFixed(1)} mW · ${n.rpm} RPM`);
+  st('svgWindMw',  g_mode === 'demo' ? `Power: ${n.wMw.toFixed(1)} mW · ${n.rpm} RPM` : `Power: ${n.wMw.toFixed(1)} mW · Raw ${n.wRaw.toFixed(2)} V`);
   st('svgTotMa',   `${totMa.toFixed(1)} mA IN`);
   st('svgTotMw',   `Total: ${totMw.toFixed(1)} mW · I2C 0x40`);
   st('svgShareTxt', `Solar ${n.sShare.toFixed(0)}% · Wind ${n.wShare.toFixed(0)}%`);
   st('svgBattIv',  `${n.bV.toFixed(3)} V · ${n.bMa >= 0 ? '+' : ''}${n.bMa.toFixed(1)} mA`);
   st('svgBattSoc', `SOC ${n.soc.toFixed(1)}% · ${tierShort}`);
-  st('svgBattTemp', `${n.bTemp !== null && n.bTemp > -100 ? n.bTemp.toFixed(1) : '—'}°C · ${n.autHrs.toFixed(1)}h left`);
+  st('svgBattTemp', `${n.bTemp !== null && n.bTemp > -100 ? n.bTemp.toFixed(1) + '°C' : n.pwrSource} · ${n.autHrs.toFixed(1)}h left`);
   st('svgLoad',    `${n.loadMw.toFixed(1)} mW`);
-  st('svgTierTxt', g_mode === 'demo' ? 'Demo Simulator' : 'Firebase RTDB');
+  const wifiTxt = n.wifiStride === 0 ? 'Wi-Fi OFF' : `Wi-Fi 1/${n.wifiStride}`;
+  st('svgTierTxt', g_mode === 'demo' ? `Demo (${wifiTxt})` : `${n.pwrSource} · ${wifiTxt}`);
   st('svgEnvTxt',  `${n.lux !== null ? Math.round(n.lux) + ' lx' : '— lx'} · ${n.raining ? 'RAIN' : 'Dry'}`);
+
+  const polBtn = $('btnSocPolicy');
+  if (polBtn) {
+    if (g_forceSocPolicy || n.socPolicyOn) {
+      polBtn.textContent = g_forceSocPolicy ? '🔋 SOC Policy: ON' : (n.pwrSource === 'BATTERY' ? '🔋 Battery SOC Mode' : '⚙ Mode: AUTO');
+      polBtn.style.borderColor = (g_forceSocPolicy || n.pwrSource === 'BATTERY') ? 'rgba(250,204,21,0.55)' : 'rgba(56,189,248,0.35)';
+      polBtn.style.color = (g_forceSocPolicy || n.pwrSource === 'BATTERY') ? '#fde68a' : '#e2e8f0';
+    } else {
+      polBtn.textContent = '🔌 USB Full Mode';
+      polBtn.style.borderColor = 'rgba(74,222,128,0.45)';
+      polBtn.style.color = '#86efac';
+    }
+  }
+  const pwrMeta = $('pwrPolicyMeta');
+  if (pwrMeta) {
+    const modeLabel = n.socPolicyOn
+      ? (g_forceSocPolicy && n.pwrSource === 'USB' ? 'USB + Forced SOC Policy' : 'Battery SOC Policy Active')
+      : 'USB Full Mode (Override Active)';
+    pwrMeta.textContent = `${modeLabel} · Source: ${n.pwrSource} · Upload Cadence: ${wifiTxt} · Servo: ${(!n.socPolicyOn || n.tierNum === 1) && n.bV >= 3.5 ? 'ON' : 'SHED (T1 >=80% Only)'}`;
+  }
 
   updateFlowParticle('fSolar', 'pSolar', n.sMa > 1.0, n.sMa);
   updateFlowParticle('fWind',  'pWind',  n.wMa > 0.5, n.wMa);
@@ -664,6 +699,12 @@ function render(rawPayload, skipHistoryPush = false) {
   } else if (n.faults.includes('OVER_TEMP') || (n.bTemp !== null && n.bTemp > 45)) {
     strip.className = 'alert-strip crit';
     $('alertText').innerHTML = `<strong>OVER_TEMP (${(n.bTemp ?? 0).toFixed(1)} °C):</strong> Extreme temperature latch engaged.`;
+  } else if (n.faults.includes('BROWNOUT')) {
+    strip.className = 'alert-strip crit';
+    $('alertText').innerHTML = `<strong>BROWNOUT RESET DETECTED:</strong> Cell sagged under Wi-Fi/servo load (V_min ${n.bVmin.toFixed(3)} V) — servo locked &amp; TX power throttled.`;
+  } else if (n.faults.includes('VOLT_SAG') || n.bSag >= 0.55 || (n.bVmin > 0.5 && n.bVmin < 3.35)) {
+    strip.className = 'alert-strip warn';
+    $('alertText').innerHTML = `<strong>LOW LOADED VOLTAGE:</strong> Resting ${n.bV.toFixed(3)} V dropped to <strong>${n.bVmin.toFixed(3)} V</strong> under load (peak ${n.bPeakDis.toFixed(0)} mA) — check cell charge or holder.`;
   } else if (n.bV > 0 && n.bV < 3.30) {
     strip.className = 'alert-strip crit';
     $('alertText').innerHTML = `<strong>CRITICAL (T6 HIBERNATE):</strong> Battery ${n.bV.toFixed(3)} V below 3.30 V cutoff — comms &amp; servos disabled.`;
@@ -691,22 +732,33 @@ function render(rawPayload, skipHistoryPush = false) {
   st('vizElTxt', oneAxisTilt ? `Panel Tilt: ${n.el >= 0 ? '+' : ''}${Math.round(n.el)}°` : `Elevation: ${Math.round(n.el)}°`);
   st('harvSolarStats', `${n.sV.toFixed(2)} V · ${n.sMa.toFixed(1)} mA · ${n.sMw.toFixed(1)} mW`);
   st('harvGimbalState',
-    n.raining ? 'State: Rain Park (90° / 90°)' :
+    n.raining ? 'State: Rain Park (0°)' :
     (n.lux !== null && n.lux < 5 ? 'State: Dusk / Night Stow' :
-    (n.tierNum >= 5 ? 'State: Load Shed (Servos OFF)' : 'State: Active Solar Tracking'))
+    ((n.socPolicyOn && n.tierNum > 1) ? 'State: Load Shed (Battery Servo T1 ≥80% Only)' : 'State: Active Solar Tracking'))
   );
 
   const rotor = $('vawtRotor');
   if (rotor) {
-    if (n.rpm > 10) {
+    if (g_mode === 'demo' && n.rpm > 10) {
       rotor.classList.remove('stopped');
       const period = Math.max(0.28, Math.min(2.6, 480 / n.rpm)).toFixed(2);
+      rotor.style.setProperty('--rotor-period', `${period}s`);
+    } else if (g_mode === 'live' && (n.wMa > 0.5 || n.wRaw > 0.35)) {
+      rotor.classList.remove('stopped');
+      const period = Math.max(0.45, Math.min(2.2, 2.1 - n.wRaw * 0.3)).toFixed(2);
       rotor.style.setProperty('--rotor-period', `${period}s`);
     } else {
       rotor.classList.add('stopped');
     }
   }
   st('harvRpm', `${n.rpm} RPM`);
+  const liveWinTxt = $('harvWindLiveTxt');
+  if (liveWinTxt) {
+    liveWinTxt.style.display = g_mode === 'demo' ? 'none' : 'block';
+    liveWinTxt.textContent = (n.wMa > 0.5 || n.wRaw > 0.35)
+      ? `${n.wRaw.toFixed(2)} V Raw · Active Wind`
+      : `Node W: ${n.wRaw.toFixed(2)} V · Calm`;
+  }
   st('harvWindRaw', `${n.wRaw.toFixed(3)} V`);
   sb('progWindRaw', (n.wRaw / 5.1) * 100, n.wRaw >= 2.0 ? '#4ade80' : '#facc15');
   st('harvWindOut', `${n.wV.toFixed(2)} V · ${n.wMa.toFixed(1)} mA`);
@@ -760,8 +812,16 @@ function render(rawPayload, skipHistoryPush = false) {
   st('batSocSrc', `${n.socSrc} · ${tierFull}`);
   st('batV', n.bV.toFixed(3));
   st('batMa', `${n.bMa >= 0 ? '+' : ''}${n.bMa.toFixed(1)}`);
+  const sagColor = n.bSag >= 0.55 || (n.bVmin > 0.5 && n.bVmin < 3.35) ? '#fb923c' : '#94a3b8';
+  const sagEl = $('batSagLine');
+  if (sagEl) {
+    sagEl.style.color = sagColor;
+    sagEl.textContent = `Loaded Min: ${n.bVmin.toFixed(3)} V · Coulomb Q: ${n.coulombMah.toFixed(0)} mAh · Peak: ${n.bPeakDis.toFixed(0)} mA`;
+  }
   st('batAutonomy', n.autHrs.toFixed(1));
-  const bTempStr = n.bTemp !== null && n.bTemp > -100 ? `${n.bTemp.toFixed(1)} °C` : '— °C';
+  const bTempStr = (n.bTemp !== null && n.bTemp > -100)
+    ? `${n.bTemp.toFixed(1)} °C`
+    : (n.envTemp !== null ? `N/A (DHT22 ${n.envTemp.toFixed(1)} °C)` : 'N/A (No DS18B20)');
   st('batTemp', bTempStr);
   if (n.bTemp !== null && n.bTemp > -100) {
     sb('progTemp', (n.bTemp / 55) * 100, n.bTemp > 45 ? '#f87171' : n.bTemp > 38 ? '#facc15' : '#4ade80');
@@ -920,6 +980,7 @@ function setScenario(sc) {
 function switchMode(next) {
   const changed = (g_mode !== next);
   g_mode = next;
+  document.body.classList.toggle('is-demo', next === 'demo');
   if (g_pollTimer) clearInterval(g_pollTimer);
   if (changed) resetBuffers();
 
@@ -1008,6 +1069,51 @@ async function resetEnergy() {
   }
 }
 
+async function setSocPolicy(enabled) {
+  g_forceSocPolicy = Boolean(enabled);
+  const chk = $('chkForceSocPolicy');
+  if (chk) chk.checked = g_forceSocPolicy;
+  if (g_mode === 'demo') {
+    demoTick();
+    st('cmdStatus', g_forceSocPolicy
+      ? '✓ Demo: SOC Policy Forced ON (following tier Wi-Fi/OLED/servo limits).'
+      : '✓ Demo: Auto Mode (Full on USB / SOC Policy on Battery).');
+    return;
+  }
+  try {
+    const r = await fetch(CONFIG_URL, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force_soc_policy: g_forceSocPolicy ? 1 : 0 }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    st('cmdStatus', g_forceSocPolicy
+      ? '✓ SOC Policy Mode ENABLED on ESP32 (applies even when plugged into USB).'
+      : '✓ Auto Mode ENABLED (Full Mode on USB 5V; SOC Policy on battery).');
+    if (g_lastNorm) render(g_lastNorm.raw, true);
+  } catch (e) {
+    st('cmdStatus', `✗ SOC Policy update failed: ${e.message}`);
+  }
+}
+
+function toggleSocPolicy() {
+  setSocPolicy(!g_forceSocPolicy);
+}
+
+async function hydrateConfig() {
+  if (g_mode !== 'live') return;
+  try {
+    const r = await fetch(`${CONFIG_URL}?nc=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const cfg = await r.json();
+    if (cfg && cfg.force_soc_policy !== undefined) {
+      g_forceSocPolicy = Boolean(Number(cfg.force_soc_policy));
+      const chk = $('chkForceSocPolicy');
+      if (chk) chk.checked = g_forceSocPolicy;
+    }
+  } catch (e) { /* ignore optional config hydrate failure */ }
+}
+
 // ── Live Firebase Boot Hydration (/log.json) & True Liveness ─
 async function hydrateLogs() {
   if (g_mode !== 'live') return;
@@ -1067,15 +1173,27 @@ async function poll() {
 setInterval(() => {
   if (g_mode !== 'live' || !g_lastFreshMs) return;
   const p = $('connPill');
-  if (!p) return;
-  if (Date.now() - g_lastFreshMs > g_pollIntervalS * 3500 && p.classList.contains('p-live')) {
-    p.textContent = '⚠ Stale';
-    p.className = 'pill p-stale';
+  const tNum = g_lastNorm?.tierNum ?? 1;
+  const stride = tNum >= 5 ? 6 : tNum === 4 ? 4 : tNum === 3 ? 2 : 1;
+  const baseWaitMs = Math.max(g_pollIntervalS * 1000, (g_lastNorm?.nextWakeS ?? g_pollIntervalS) * 1000 * stride);
+  const ageMs = Date.now() - g_lastFreshMs;
+  if (ageMs > Math.max(30000, baseWaitMs * 2.5)) {
+    if (p) {
+      p.textContent = '⚠ Offline / Stale';
+      p.className = 'pill p-stale';
+    }
+    const strip = $('alertStrip');
+    if (strip && !strip.classList.contains('crit')) {
+      strip.className = 'alert-strip warn';
+      $('alertText').innerHTML = `<strong>NODE OFFLINE / SLEEPING (${Math.round(ageMs / 1000)}s since last packet):</strong> Displaying last cached telemetry — node may be in deep sleep or battery brownout.`;
+    }
   }
 }, 5000);
 
 // ── Boot ────────────────────────────────────────────────────
+document.body.classList.toggle('is-demo', g_mode === 'demo');
 handleHashChange();
+hydrateConfig();
 hydrateLogs().then(() => {
   poll();
   g_pollTimer = setInterval(poll, g_pollIntervalS * 1000);

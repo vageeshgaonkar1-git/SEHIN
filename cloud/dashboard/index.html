@@ -48,6 +48,9 @@
     <div class="sidebar-footer">
       <div>Node: <strong style="color:#e2e8f0;" id="sideNodeId">node01</strong> · <span id="sideFw">v0.3</span></div>
       <div>Wake: <span id="sideWake">—</span> · Next: <span id="sideNextWake">—</span></div>
+      <div style="margin-top:.45rem;">
+        <a href="https://t.me/The_SEHIN_bot" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;font-weight:700;">✈ @The_SEHIN_bot</a>
+      </div>
     </div>
   </aside>
 
@@ -63,6 +66,7 @@
           <button id="btnLive" class="mbtn active-live" onclick="switchMode('live')">Live Firebase</button>
           <button id="btnDemo" class="mbtn" onclick="switchMode('demo')">Demo Mode</button>
         </div>
+        <button id="btnSocPolicy" class="meta-chip" style="cursor:pointer;border:1px solid rgba(56,189,248,.35);" onclick="toggleSocPolicy()" title="Toggle between Auto (Full on USB / SOC on Battery) and Forced SOC Policy">⚙ Mode: AUTO</button>
         <span id="connPill" class="pill p-offline">● Connecting…</span>
         <span id="lastSeen" class="meta-chip num">—</span>
         <span id="uptimeEl" class="meta-chip num">Uptime —</span>
@@ -110,7 +114,7 @@
               <span class="badge" style="background:rgba(192,132,252,.12);color:#c084fc;border:1px solid rgba(192,132,252,.3);" id="ovWindShare">—%</span>
             </div>
             <div class="kpi-lg num" style="color:#c084fc;"><span id="ovWindMa">—</span> mA · <span id="ovWindV">—</span> V</div>
-            <div class="kpi-sub num">Power: <strong style="color:#e9d5ff;" id="ovWindMw">— mW</strong> · Raw <span id="ovWindRaw">—</span> V · <span id="ovRpm">—</span> RPM</div>
+            <div class="kpi-sub num">Power: <strong style="color:#e9d5ff;" id="ovWindMw">— mW</strong> · Raw <span id="ovWindRaw">—</span> V<span class="demo-only"> · <span id="ovRpm">—</span> RPM</span></div>
             <div class="pb"><div id="progWind" class="pf" style="width:0%;background:#c084fc;"></div></div>
           </div>
 
@@ -244,6 +248,14 @@
               <img class="gallery-thumb contain" src="./assets/stage1_charging_curve.png" alt="Stage 1 Charging Curve"/>
               <div class="gallery-cap">Stage 1 Curve <span>655 mWh</span></div>
             </div>
+            <div class="gallery-card" onclick="openLightbox('./assets/soc_policy_flowchart.png','Firmware Operational Flowchart & 6-Tier SOC Power State Machine')">
+              <img class="gallery-thumb contain" src="./assets/soc_policy_flowchart.png" alt="SOC Policy Flowchart"/>
+              <div class="gallery-cap">SOC Flowchart <span>State Machine</span></div>
+            </div>
+            <div class="gallery-card" onclick="openLightbox('./assets/telemetry_pipeline.png','End-to-End ESP32 to Firebase RTDB, Vercel Dashboard & Telegram Bot Pipeline')">
+              <img class="gallery-thumb contain" src="./assets/telemetry_pipeline.png" alt="Cloud Telemetry Pipeline"/>
+              <div class="gallery-cap">Cloud Pipeline <span>RTDB + Bot</span></div>
+            </div>
           </div>
         </div>
       </section>
@@ -347,7 +359,8 @@
                   </g>
                   <circle cx="70" cy="70" r="9" fill="#0f172a" stroke="#e9d5ff" stroke-width="2.2"/>
                 </svg>
-                <div class="kpi-md num" style="color:#e9d5ff;margin-top:4px;" id="harvRpm">— RPM</div>
+                <div class="kpi-md num demo-only" style="color:#e9d5ff;margin-top:4px;" id="harvRpm">— RPM</div>
+                <div class="kpi-sub num" id="harvWindLiveTxt" style="color:#c084fc;margin-top:4px;">INA3221 Ch2 · Live Sense</div>
               </div>
 
               <div style="display:flex;flex-direction:column;justify-content:center;gap:.75rem;">
@@ -441,6 +454,7 @@
                 <div>
                   <div class="card-title">Terminal Voltage &amp; Current</div>
                   <div class="kpi-md num" style="color:#4ade80;"><span id="batV">—</span> V · <span id="batMa">—</span> mA</div>
+                  <div class="kpi-sub num" id="batSagLine">Loaded Min: — V · Coulomb Q: — mAh</div>
                 </div>
                 <div>
                   <div class="card-title">Estimated Autonomy</div>
@@ -462,12 +476,12 @@
               <span class="meta-chip">3% Hysteresis</span>
             </div>
             <div class="tier-ladder" id="tierLadder">
-              <div class="tier-row" data-tier="1"><span><strong>T1 FULL</strong> (≥ 80%)</span><span class="num">60 s · All Active</span></div>
-              <div class="tier-row" data-tier="2"><span><strong>T2 NORMAL</strong> (50–80%)</span><span class="num">300 s · Full Track</span></div>
-              <div class="tier-row" data-tier="3"><span><strong>T3 ECO</strong> (30–50%)</span><span class="num">900 s · Eco Track</span></div>
-              <div class="tier-row" data-tier="4"><span><strong>T4 LOW_POWER</strong> (15–30%)</span><span class="num">1800 s · No OLED</span></div>
-              <div class="tier-row t-crit" data-tier="5"><span><strong>T5 CRITICAL</strong> (&lt; 15%)</span><span class="num">3600 s · Servo OFF</span></div>
-              <div class="tier-row t-crit" data-tier="6"><span><strong>T6 HIBERNATE</strong> (&lt; 3.30 V)</span><span class="num">6 h · Comms OFF</span></div>
+              <div class="tier-row" data-tier="1"><span><strong>T1 FULL</strong> (≥ 80%)</span><span class="num">60 s · Servo ON · Wi-Fi 1/1</span></div>
+              <div class="tier-row" data-tier="2"><span><strong>T2 NORMAL</strong> (50–80%)</span><span class="num">300 s · Battery Servo OFF · Wi-Fi 1/1</span></div>
+              <div class="tier-row" data-tier="3"><span><strong>T3 ECO</strong> (30–50%)</span><span class="num">900 s · Battery Servo OFF · Wi-Fi 1/2</span></div>
+              <div class="tier-row" data-tier="4"><span><strong>T4 LOW_POWER</strong> (15–30%)</span><span class="num">1800 s · OLED/Servo OFF · Wi-Fi 1/4</span></div>
+              <div class="tier-row t-crit" data-tier="5"><span><strong>T5 CRITICAL</strong> (&lt; 15%)</span><span class="num">3600 s · Servo OFF · Wi-Fi 1/6</span></div>
+              <div class="tier-row t-crit" data-tier="6"><span><strong>T6 HIBERNATE</strong> (&lt; 3.30 V)</span><span class="num">6 h · Wi-Fi &amp; Servo OFF</span></div>
             </div>
           </div>
         </div>
@@ -631,7 +645,7 @@
                   <th style="color:#facc15;">Sol mW</th>
                   <th style="color:#c084fc;">Wind V</th>
                   <th style="color:#c084fc;">Wind mA</th>
-                  <th style="color:#c084fc;">RPM</th>
+                  <th class="demo-only" style="color:#c084fc;">RPM</th>
                   <th style="color:#4ade80;">Bat V</th>
                   <th style="color:#4ade80;">SOC%</th>
                   <th>Lux</th>
@@ -671,6 +685,16 @@
               <button class="btn btn-purple" onclick="sendCommand('set_demo',1)">⚡ Enable Node Demo</button>
               <button class="btn" onclick="sendCommand('set_demo',0)">🔋 Field Sleep Mode</button>
               <button class="btn btn-warn" onclick="sendCommand('reboot',1)">↻ Reboot ESP32</button>
+              <a class="btn" href="https://t.me/The_SEHIN_bot" target="_blank" rel="noopener" style="text-decoration:none;">✈ Open @The_SEHIN_bot</a>
+            </div>
+            <div style="padding:.65rem .75rem;border-radius:10px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.16);margin-bottom:.7rem;">
+              <label style="font-size:.76rem;display:flex;align-items:center;gap:.55rem;cursor:pointer;color:#e2e8f0;font-weight:600;">
+                <input id="chkForceSocPolicy" type="checkbox" onchange="setSocPolicy(this.checked)"/>
+                <span>Enforce SOC-Based Policy Even on USB Power</span>
+              </label>
+              <div id="pwrPolicyMeta" style="font-size:.69rem;color:#94a3b8;margin-top:.35rem;">
+                Auto Mode: Runs full telemetry &amp; tracking when USB 5V is detected; enforces SOC tier Wi-Fi/OLED/servo gating on battery or when toggled ON.
+              </div>
             </div>
             <div id="cmdStatus" style="font-size:.72rem;color:#94a3b8;">Commands queue into Firebase and execute on the node's next wake cycle.</div>
           </div>
@@ -724,6 +748,7 @@
             <div class="fault-item" data-fault="BATT_REMOVED"><span>BATT_REMOVED (&lt;1.5V)</span><strong class="fstat">OK</strong></div>
             <div class="fault-item" data-fault="EXTREME_HUMIDITY"><span>EXTREME_HUMIDITY</span><strong class="fstat">OK</strong></div>
             <div class="fault-item" data-fault="TAMPER"><span>TAMPER (Disconnect)</span><strong class="fstat">OK</strong></div>
+            <div class="fault-item" data-fault="VOLT_SAG"><span>VOLT_SAG (&lt;3.35V Loaded)</span><strong class="fstat">OK</strong></div>
           </div>
         </div>
 

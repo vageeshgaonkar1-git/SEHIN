@@ -225,25 +225,34 @@ class SehinTelegramBot:
         faults = d.get("faults") or []
 
         b_v = float(bat.get("v", 0))
+        b_vmin = float(bat.get("v_min", b_v))
+        b_sag = float(bat.get("sag_v", max(0.0, b_v - b_vmin)))
         b_ma = float(bat.get("ma", 0))
         soc = float(bat.get("soc_pct", ocv_to_soc(b_v)))
+        coulomb_mah = float(bat.get("coulomb_mah", 2200.0 * soc / 100.0))
         mode = bat.get("mode", "NORMAL")
         tier = bat.get("sleep_tier", "?")
         state = bat.get("state", "idle")
+        pwr_src = d.get("power_source", "USB" if b_ma > -35 else "BATTERY")
+        wf_stride = d.get("wifi_stride", 1)
+        b_temp = float(bat.get("temp_c", -127))
+        env_temp = float(env.get("temp_c", 0))
+        b_temp_str = f"{b_temp:.1f} °C" if b_temp > -100 else f"N/A (DHT22 {env_temp:.1f} °C)"
         rain = bool(env.get("raining", False))
         fault_str = ", ".join(faults) if faults else "None ✅"
+        sag_note = f" (min <code>{b_vmin:.3f}V</code>)" if b_sag >= 0.1 else ""
 
         return (
             f"⚡ <b>SEHIN Node Snapshot ({html.escape(str(d.get('node_id', self.node_id)))})</b>\n"
-            f"🕒 <code>{fmt_ts(d)}</code>\n\n"
+            f"🕒 <code>{fmt_ts(d)}</code> · Power: <b>{html.escape(str(pwr_src))}</b> · Wi-Fi <code>1/{wf_stride}</code>\n\n"
             f"☀️ <b>Solar:</b> <code>{float(sol.get('v', 0)):.2f} V</code> · "
             f"<code>{float(sol.get('ma', 0)):.1f} mA</code> · <b>{float(sol.get('mw', 0)):.1f} mW</b>\n"
             f"💨 <b>Wind:</b> <code>{float(wnd.get('v', 0)):.2f} V</code> · "
             f"<code>{float(wnd.get('ma', 0)):.1f} mA</code> · Raw <code>{float(wnd.get('raw_v', 0)):.2f} V</code>\n\n"
-            f"🔋 <b>Battery:</b> <code>[{progress_bar(soc)}] {soc:.1f}%</code> ({html.escape(str(bat.get('soc_src', 'OCV')))})\n"
-            f"    <code>{b_v:.3f} V</code> · <code>{b_ma:+.1f} mA</code> ({html.escape(state)}) · "
+            f"🔋 <b>Battery:</b> <code>[{progress_bar(soc)}] {soc:.1f}%</code> (<code>{coulomb_mah:.0f} mAh</code>, {html.escape(str(bat.get('soc_src', 'OCV')))})\n"
+            f"    <code>{b_v:.3f} V</code>{sag_note} · <code>{b_ma:+.1f} mA</code> ({html.escape(state)}) · "
             f"Tier <b>T{tier} {html.escape(str(mode))}</b>\n"
-            f"    Temp: <code>{float(bat.get('temp_c', 0)):.1f} °C</code> · "
+            f"    Temp: <code>{b_temp_str}</code> · "
             f"Autonomy: <code>{float(bat.get('autonomy_hrs', 0)):.1f} h</code>\n\n"
             f"🌤 <b>Climate:</b> Lux <code>{float(env.get('lux', 0)):.0f} lx</code> · "
             f"Temp <code>{float(env.get('temp_c', 0)):.1f} °C</code> · "
@@ -256,17 +265,27 @@ class SehinTelegramBot:
 
     def format_battery(self, d: dict) -> str:
         bat = d.get("battery", {})
+        env = d.get("environment", {})
         chg = d.get("charging", {})
         b_v = float(bat.get("v", 0))
+        b_vmin = float(bat.get("v_min", b_v))
+        b_sag = float(bat.get("sag_v", max(0.0, b_v - b_vmin)))
+        b_pk = float(bat.get("peak_dis_ma", 0))
         b_ma = float(bat.get("ma", 0))
         soc = float(bat.get("soc_pct", ocv_to_soc(b_v)))
+        coulomb_mah = float(bat.get("coulomb_mah", 2200.0 * soc / 100.0))
+        b_temp = float(bat.get("temp_c", -127))
+        b_temp_str = f"{b_temp:.1f} °C" if b_temp > -100 else f"N/A (DHT22 {float(env.get('temp_c', 0)):.1f} °C)"
+        pwr_src = d.get("power_source", "USB" if b_ma > -35 else "BATTERY")
         last_m = chg.get("last_milestone_pct", self.state.get("last_milestone_pct", 0))
         return (
             f"🔋 <b>SEHIN Battery &amp; BMS Diagnostics</b>\n"
-            f"<code>[{progress_bar(soc, 14)}] {soc:.1f}%</code> ({html.escape(str(bat.get('soc_src', 'OCV')))})\n\n"
-            f"• Voltage: <code>{b_v:.3f} V</code>\n"
-            f"• Current: <code>{b_ma:+.1f} mA</code> ({html.escape(str(bat.get('state', 'idle')))})\n"
-            f"• Cell Temp (DS18B20): <code>{float(bat.get('temp_c', 0)):.1f} °C</code>\n"
+            f"<code>[{progress_bar(soc, 14)}] {soc:.1f}%</code> · <code>{coulomb_mah:.0f} mAh</code> ({html.escape(str(bat.get('soc_src', 'OCV')))})\n\n"
+            f"• Power Source: <b>{html.escape(str(pwr_src))}</b> (Wi-Fi duty <code>1/{d.get('wifi_stride', 1)}</code>)\n"
+            f"• Resting / Terminal V: <code>{b_v:.3f} V</code>\n"
+            f"• Loaded Min V: <code>{b_vmin:.3f} V</code> (drop <code>{b_sag:.2f} V</code>)\n"
+            f"• Current / Peak Dis: <code>{b_ma:+.1f} mA</code> ({html.escape(str(bat.get('state', 'idle')))}) · peak <code>{b_pk:.0f} mA</code>\n"
+            f"• Cell Temp (DS18B20): <code>{b_temp_str}</code>\n"
             f"• Sleep Tier: <b>T{bat.get('sleep_tier', '?')} {html.escape(str(bat.get('mode', 'NORMAL')))}</b>\n"
             f"• Autonomy Est.: <code>{float(bat.get('autonomy_hrs', 0)):.1f} hours</code>\n"
             f"• Active Milestone: <b>{last_m}%</b>"
@@ -303,12 +322,14 @@ class SehinTelegramBot:
         bat = d.get("battery", {})
         hrv = d.get("harvesting", {})
         rain = bool(env.get("raining", False))
+        b_temp = float(bat.get("temp_c", -127))
+        b_temp_str = f"{b_temp:.1f} °C" if b_temp > -100 else "N/A (not detected)"
         return (
             f"🌤 <b>SEHIN Environment &amp; Tracker</b>\n"
             f"• Illuminance (BH1750): <code>{float(env.get('lux', 0)):.1f} lx</code>\n"
             f"• Ambient Temp (DHT22): <code>{float(env.get('temp_c', 0)):.1f} °C</code>\n"
             f"• Humidity (DHT22): <code>{float(env.get('humidity_pct', 0)):.1f}%</code>\n"
-            f"• Cell Temp (DS18B20): <code>{float(bat.get('temp_c', 0)):.1f} °C</code>\n"
+            f"• Cell Temp (DS18B20): <code>{b_temp_str}</code>\n"
             f"• Rain Sensor (GPIO 17): {'🌧 <b>RAIN DETECTED</b>' if rain else '☀️ Dry'}\n"
             f"• Panel Tilt / Azimuth: <code>{float(hrv.get('elevation_deg', 0)):+.0f}°</code> / <code>{float(hrv.get('azimuth_deg', 0)):.0f}°</code>"
         )
@@ -359,6 +380,17 @@ class SehinTelegramBot:
 
         if cmd == "/alerts":
             self.send_message(self.format_alerts_history(), chat_id=chat_id, with_menu=True)
+            return
+
+        if cmd in ("/soc_on", "/soc_off"):
+            val = 1 if cmd == "/soc_on" else 0
+            http_json(self._fb_url("/config.json"), method="PATCH", payload={"force_soc_policy": val})
+            txt = (
+                "🔋 <b>SOC Policy Mode ENABLED</b> — node now enforces Tier Wi-Fi/OLED/servo gating even on USB power."
+                if val else
+                "🔌 <b>Auto USB/Battery Mode ENABLED</b> — full operation when USB powered; SOC policy on battery."
+            )
+            self.send_message(txt, chat_id=chat_id, with_menu=True)
             return
 
         if cmd in ("/park", "/track", "/demo_on", "/demo_off", "/reboot"):
@@ -504,7 +536,8 @@ class SehinTelegramBot:
             "COLD_CHARGE": f"❄️ <b>COLD CLIMATE / CHARGE ALERT!</b>\nTemp below safe threshold.",
             "LOW_SOC": f"⚠️ <b>LOW BATTERY (Tier {tier} {html.escape(str(mode))})</b>\nSOC at <code>{soc:.1f}%</code> (<code>{b_v:.3f} V</code>).",
             "SENSOR_FAULT": "🩺 <b>SENSOR FAULT</b>\nCheck DS18B20 / I2C sensor wiring.",
-            "BROWNOUT": "⚡ <b>BROWNOUT RESET DETECTED</b>\nSupply dipped below ESP32 brownout threshold.",
+            "BROWNOUT": f"⚡ <b>BROWNOUT RESET DETECTED</b>\nSupply dipped below ESP32 brownout threshold (V_min <code>{float(bat.get('v_min', b_v)):.3f} V</code>).",
+            "VOLT_SAG": f"📉 <b>VOLTAGE SAG WARNING</b>\nLoaded voltage dropped from <code>{b_v:.3f} V</code> to <code>{float(bat.get('v_min', b_v)):.3f} V</code> — check 18650 charge / holder joints.",
         }
         for nf in new_faults:
             msg = fault_titles.get(nf, f"⚠️ <b>Fault Triggered: {html.escape(nf)}</b>")

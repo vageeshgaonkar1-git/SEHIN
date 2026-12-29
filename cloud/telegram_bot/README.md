@@ -1,6 +1,8 @@
 # SEHIN Telegram Monitoring & Alert Bot
 
-A zero-dependency Python 3 companion bot that connects your **Firebase RTDB** telemetry to **Telegram** for 24/7 monitoring, charging milestone tracking, remote commands, and instant safety alerts—even while the ESP32 is in deep sleep.
+**Live Bot:** [@The_SEHIN_bot](https://t.me/The_SEHIN_bot)
+
+A zero-dependency Python 3 companion bot that connects your **Firebase RTDB** telemetry to **Telegram** for 24/7 monitoring, charging milestone tracking, remote commands (`/status`, `/battery`, `/charging`, `/env`, `/alerts`, `/park`, `/track`, `/soc_on`, `/soc_off`), and instant safety alerts—even while the ESP32 is in deep sleep.
 
 ## Features
 
@@ -31,8 +33,15 @@ A zero-dependency Python 3 companion bot that connects your **Firebase RTDB** te
    Copy-Item cloud\telegram_bot\bot_config.example.json cloud\telegram_bot\bot_config.json
    ```
    Paste your `bot_token` and `chat_id` into `cloud/telegram_bot/bot_config.json`.
-4. **Run the Bot:**
+4. **Verify & Run the Bot Anytime:**
    ```powershell
+   # Optional: pull latest bot code (your bot_config.json & bot_state.json are gitignored and stay safe)
+   git pull origin main
+
+   # Verify Firebase reachability & message formatting
+   python cloud\telegram_bot\sehin_bot.py --check
+
+   # Start the live Telegram bot
    python cloud\telegram_bot\sehin_bot.py
    ```
-   Send `/start` to your bot in Telegram!
+   Send `/start` to [`@The_SEHIN_bot`](https://t.me/The_SEHIN_bot) in Telegram! Press `Ctrl+C` in the terminal whenever you want to stop it.
