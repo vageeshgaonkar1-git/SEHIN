@@ -66,10 +66,10 @@ void test_field_intervals_non_zero() {
 void test_demo_intervals_shorter_than_field() {
     TierPolicy local;
     local.evaluate(85.0f, false, false);
-    TEST_ASSERT_LESS_THAN(local.intervalSeconds(false),
-                          local.intervalSeconds(false) + 1);
-    TEST_ASSERT_LESS_THAN(local.intervalSeconds(true),
-                          local.intervalSeconds(false));
+    uint32_t field_s = local.intervalSeconds(false);
+    uint32_t demo_s  = local.intervalSeconds(true);
+    TEST_ASSERT_GREATER_THAN(0, (int)demo_s);
+    TEST_ASSERT_LESS_THAN(field_s, demo_s);
 }
 
 void test_restore_preserves_hysteresis() {

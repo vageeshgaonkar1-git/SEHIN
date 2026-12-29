@@ -388,8 +388,8 @@ static void runCycle() {
     #endif
     delay(SENSOR_SETTLE_MS);
 
-    g_bms.startTempConversion();   // async (~750 ms)
     g_wind.beginWindow();          // 1000 ms Hall pulse window
+    g_bms.startTempConversion();   // blocking ~750 ms conversion overlaps inside 1000 ms wind window
 
     // Wait for 1000 ms Hall window (also allows BH1750 120 ms & DS18B20 750 ms to finish)
     while (!g_wind.windowComplete()) {

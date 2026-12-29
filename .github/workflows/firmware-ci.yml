@@ -35,5 +35,8 @@ jobs:
       - name: Build demo firmware
         run: pio run -d firmware -e esp32dev_demo
 
+      - name: Build bench firmware
+        run: pio run -d firmware -e esp32dev_bench
+
       - name: Run native unit tests
-        run: pio test -d firmware -e native
+        run: pio test -d firmware -e native -v

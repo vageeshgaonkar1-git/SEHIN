@@ -13,35 +13,44 @@ static DallasTemperature ds_sensors(&ds_bus);
 
 bool BmsGuard::begin() {
     ds_sensors.begin();
-    ds_sensors.setWaitForConversion(false);   // async mode
+    // Match standard blocking conversion mode for maximum compatibility (incl. clone/parasite probes)
+    ds_sensors.setWaitForConversion(true);
     int count = ds_sensors.getDeviceCount();
     if (count == 0) {
-        delay(15);
+        delay(20);
         ds_sensors.begin();
         count = ds_sensors.getDeviceCount();
     }
-    if (count == 0) {
-        Serial.println("[BMS] DS18B20 not found on bus");
-        _ready = false;
-        return false;
+    _ready = (count > 0);
+    if (_ready) {
+        Serial.printf("[BMS] DS18B20 found (%d device)\n", count);
+    } else {
+        Serial.println("[BMS] DS18B20 scan returned 0 at boot (will still probe conversion)");
     }
-    Serial.printf("[BMS] DS18B20 found (%d device)\n", count);
-    _ready = true;
-    return true;
+    return _ready;
 }
 
 void BmsGuard::startTempConversion() {
-    if (_ready) ds_sensors.requestTemperatures();
+    if (!_ready) {
+        ds_sensors.begin();
+        _ready = (ds_sensors.getDeviceCount() > 0);
+    }
+    ds_sensors.requestTemperatures();
 }
 
 float BmsGuard::readTemp() {
-    if (!_ready) return -127.0f;
     float t = ds_sensors.getTempCByIndex(0);
-    // Validate DS18B20 error values
-    if (t == -127.0f || t == 85.0f) {
+    if ((t == DEVICE_DISCONNECTED_C || t == 85.0f) && ds_sensors.getDeviceCount() > 0) {
+        // Fallback single retry when device is present on bus
+        ds_sensors.requestTemperatures();
+        t = ds_sensors.getTempCByIndex(0);
+    }
+    if (t <= -100.0f || t == 85.0f) {
         Serial.printf("[BMS] DS18B20 error value: %.1f\n", t);
+        _ready = false;
         return -127.0f;
     }
+    _ready = true;
     return t;
 }
 
