@@ -32,7 +32,9 @@ A zero-dependency Python 3 companion bot that connects your **Firebase RTDB** te
    ```powershell
    Copy-Item cloud\telegram_bot\bot_config.example.json cloud\telegram_bot\bot_config.json
    ```
-   Paste your `bot_token` and `chat_id` into `cloud/telegram_bot/bot_config.json`.
+   Paste your `bot_token` and all teammates' Telegram Chat IDs under `"chat_ids"` into `cloud/telegram_bot/bot_config.json`.
+   - Each teammate can open [`@The_SEHIN_bot`](https://t.me/The_SEHIN_bot) and send **`/myid`** to get their numeric Chat ID.
+   - Only **one PC** should run `sehin_bot.py` at a time (to avoid Telegram HTTP `409 Conflict`), while all listed teammates receive alerts and can run commands.
 4. **Verify & Run the Bot Anytime:**
    ```powershell
    # Optional: pull latest bot code (your bot_config.json & bot_state.json are gitignored and stay safe)

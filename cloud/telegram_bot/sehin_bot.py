@@ -93,7 +93,19 @@ class SehinTelegramBot:
         if tok.startswith("bot") and ":" in tok[3:]:
             tok = tok[3:]
         self.token = tok
-        self.chat_id = str(cfg["chat_id"]).strip()
+        # Support both multi-user "chat_ids": ["...", "..."] and legacy single "chat_id": "..."
+        raw_ids = cfg.get("chat_ids")
+        ids: list[str] = []
+        if isinstance(raw_ids, list):
+            for x in raw_ids:
+                sx = str(x).strip()
+                if sx and "YOUR_TELEGRAM_CHAT_ID" not in sx and sx not in ids:
+                    ids.append(sx)
+        legacy_id = str(cfg.get("chat_id", "")).strip()
+        if legacy_id and "YOUR_TELEGRAM_CHAT_ID" not in legacy_id and legacy_id not in ids:
+            ids.insert(0, legacy_id)
+        self.chat_ids: list[str] = ids
+        self.chat_id = ids[0] if ids else ""
         self.fb_base = cfg["firebase_url"].rstrip("/")
         self.node_id = cfg.get("node_id", "node01")
         self.poll_s = float(cfg.get("poll_interval_s", 5))
@@ -131,12 +143,14 @@ class SehinTelegramBot:
             print(f"[ERROR] Could not reach api.telegram.org: {e}", file=sys.stderr)
             sys.exit(1)
 
-        if not self.chat_id or "YOUR_TELEGRAM_CHAT_ID" in self.chat_id:
+        if not self.chat_ids:
             print(
-                "[WARN] 'chat_id' is not configured yet in bot_config.json.\n"
-                "Send /start to your bot on Telegram — I will print your Chat ID here!",
+                "[WARN] No 'chat_ids' (or 'chat_id') configured yet in bot_config.json.\n"
+                "Have each teammate send /myid to your bot on Telegram — their Chat ID will be printed here!",
                 file=sys.stderr,
             )
+        else:
+            print(f"[SEHIN BOT] Authorized teammate chat IDs ({len(self.chat_ids)}): {', '.join(self.chat_ids)}")
 
     def _fb_url(self, path: str) -> str:
         return f"{self.fb_base}/sehin/{self.node_id}{path}"
@@ -173,15 +187,13 @@ class SehinTelegramBot:
             print(f"[WARN] Could not save state: {e}", file=sys.stderr)
 
     def send_message(self, text: str, chat_id: str | None = None, with_menu: bool = False) -> None:
-        target = chat_id or self.chat_id
-        body = {
-            "chat_id": target,
-            "text": text,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        }
+        # If chat_id is given, reply only to that user; otherwise broadcast to all authorized teammates.
+        targets = [chat_id] if chat_id is not None else self.chat_ids
+        if not targets:
+            return
+        reply_markup = None
         if with_menu:
-            body["reply_markup"] = {
+            reply_markup = {
                 "inline_keyboard": [
                     [
                         {"text": "📊 Status", "callback_data": "/status"},
@@ -198,10 +210,19 @@ class SehinTelegramBot:
                     ],
                 ]
             }
-        try:
-            http_json(self._tg_url("sendMessage"), method="POST", payload=body, timeout=10)
-        except Exception as e:
-            print(f"[TG ERROR] sendMessage: {e}", file=sys.stderr)
+        for target in targets:
+            body = {
+                "chat_id": target,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if reply_markup is not None:
+                body["reply_markup"] = reply_markup
+            try:
+                http_json(self._tg_url("sendMessage"), method="POST", payload=body, timeout=10)
+            except Exception as e:
+                print(f"[TG ERROR] sendMessage to {target}: {e}", file=sys.stderr)
 
     def fetch_live(self) -> dict | None:
         return http_json(self._fb_url("/live.json"))
@@ -352,27 +373,38 @@ class SehinTelegramBot:
         return "\n".join(lines)
 
     # ── Command Handler ─────────────────────────────────────
-    def handle_command(self, cmd: str, chat_id: str) -> None:
-        if not self.chat_id or "YOUR_TELEGRAM_CHAT_ID" in self.chat_id:
-            print(f"[INFO] Incoming message from chat_id={chat_id} — put this into bot_config.json")
+    def handle_command(self, cmd: str, chat_id: str, sender_name: str = "") -> None:
+        raw_cmd = cmd.strip().split()[0].split("@")[0].lower() if cmd.strip() else ""
+
+        # Allow any teammate to discover their own Chat ID with /myid (or when unconfigured)
+        if raw_cmd == "/myid" or not self.chat_ids:
+            who = f" ({sender_name})" if sender_name else ""
+            print(f"[INFO] Chat ID request{who}: chat_id={chat_id} — add to 'chat_ids' in bot_config.json")
             self.send_message(
                 f"🆔 Your Telegram Chat ID is: <code>{html.escape(chat_id)}</code>\n"
-                "Paste this into <code>cloud/telegram_bot/bot_config.json</code> as <code>\"chat_id\"</code> and restart the bot.",
+                "Share this ID with your team lead to add under <code>\"chat_ids\"</code> in "
+                "<code>cloud/telegram_bot/bot_config.json</code>, then restart the bot.",
                 chat_id=chat_id,
             )
             return
 
-        if chat_id != self.chat_id:
-            self.send_message("⛔ Unauthorized chat ID.", chat_id=chat_id)
+        if chat_id not in self.chat_ids:
+            who = f" ({sender_name})" if sender_name else ""
+            print(f"[INFO] Unauthorized message{who}: chat_id={chat_id} — add to 'chat_ids' if teammate")
+            self.send_message(
+                f"⛔ Unauthorized chat ID (<code>{html.escape(chat_id)}</code>).\n"
+                "If you are a SEHIN teammate, send this ID to the bot host to add to <code>\"chat_ids\"</code>.",
+                chat_id=chat_id,
+            )
             return
 
-        cmd = cmd.strip().split()[0].split("@")[0].lower()
+        cmd = raw_cmd
         if cmd in ("/start", "/menu", "/help"):
             self.send_message(
                 "⚡ <b>SEHIN Smart Energy Harvesting Bot</b>\n"
                 "Choose a view or remote command below, or type:\n"
                 "<code>/status</code> · <code>/battery</code> · <code>/charging</code> · "
-                "<code>/env</code> · <code>/alerts</code> · <code>/park</code> · <code>/track</code>",
+                "<code>/env</code> · <code>/alerts</code> · <code>/park</code> · <code>/track</code> · <code>/myid</code>",
                 chat_id=chat_id,
                 with_menu=True,
             )
@@ -411,7 +443,7 @@ class SehinTelegramBot:
             self.send_message("⚠️ No live telemetry found on Firebase yet.", chat_id=chat_id)
             return
 
-        if cmd == "/status":
+        if cmd in ("/status", "/snapshot"):
             self.send_message(self.format_status(d), chat_id=chat_id, with_menu=True)
         elif cmd == "/battery":
             self.send_message(self.format_battery(d), chat_id=chat_id, with_menu=True)
@@ -436,14 +468,16 @@ class SehinTelegramBot:
             if "callback_query" in upd:
                 cq = upd["callback_query"]
                 cid = str(cq["message"]["chat"]["id"])
+                sender = cq.get("from", {}).get("first_name", "")
                 try:
                     http_json(self._tg_url("answerCallbackQuery"), method="POST", payload={"callback_query_id": cq["id"]})
                 except Exception:
                     pass
-                self.handle_command(cq.get("data", "/status"), cid)
+                self.handle_command(cq.get("data", "/status"), cid, sender)
             elif "message" in upd and "text" in upd["message"]:
                 msg = upd["message"]
-                self.handle_command(msg["text"], str(msg["chat"]["id"]))
+                sender = msg.get("from", {}).get("first_name", "")
+                self.handle_command(msg["text"], str(msg["chat"]["id"]), sender)
 
     # ── Proactive Firebase Watchers ─────────────────────────
     def check_firebase_events(self) -> None:
@@ -554,7 +588,7 @@ class SehinTelegramBot:
                 self.poll_telegram_updates()
                 now = time.time()
                 if (now - last_fb_check) >= self.poll_s:
-                    if self.chat_id and "YOUR_TELEGRAM_CHAT_ID" not in self.chat_id:
+                    if self.chat_ids:
                         self.check_firebase_events()
                     last_fb_check = now
                 time.sleep(1.0)

@@ -22,13 +22,13 @@ void LiveTracker::computeGeometry() {
 
 float LiveTracker::tiltDeg() const { return fwdSign_ * (angle_ - angleHome_); }
 
-bool LiveTracker::holding() const { return !moving_ && fabsf(diff_) <= TRK_DEADBAND; }
+bool LiveTracker::holding() const { return fabsf(diff_) <= TRK_DEADBAND; }
 
-// Fast 16-sample average (~4 ms) to smooth 50/100 Hz flicker without sluggish lag
+// Average many samples so 50/100 Hz lamp flicker does not matter
 static int readAvg(int pin) {
     uint32_t sum = 0;
-    for (int i = 0; i < 16; i++) { sum += analogRead(pin); delayMicroseconds(200); }
-    return (int)(sum / 16);
+    for (int i = 0; i < 32; i++) { sum += analogRead(pin); delayMicroseconds(300); }
+    return (int)(sum / 32);
 }
 
 void LiveTracker::attachServo() {
@@ -64,17 +64,16 @@ void LiveTracker::rampTo(float target) {
     busy_ = false;
 }
 
-// Measure both sensors under uniform light and clamp gain so boot shadows don't skew it
+// Measure both sensors under uniform light (torch off) and compute gain so they match
 void LiveTracker::calibrate() {
     float sf = 0, sb = 0;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 20; i++) {
         sf += brightness(readAvg(TRK_PIN_LDR_FRONT));
         sb += brightness(readAvg(TRK_PIN_LDR_BACK));
         delay(10);
     }
-    float bf = sf / 12.0f, bb = sb / 12.0f;
-    float ratio = (bf > 100.0f && bb > 100.0f) ? (bb / bf) : 1.0f;
-    gainF_ = constrain(ratio, 0.75f, 1.35f);
+    float bf = sf / 20.0f, bb = sb / 20.0f;
+    gainF_ = (bf > 50.0f && bb > 50.0f) ? (bb / bf) : 1.0f;
     emaF_ = bf; emaB_ = bb;
     Serial.printf("[TRK] calibrated: front=%.0f back=%.0f -> front gain=%.2f\n", bf, bb, gainF_);
 }
@@ -104,7 +103,7 @@ void LiveTracker::begin(bool coldStart, float savedTiltDeg, float savedGain, boo
         Serial.println("[TRK] calibrating - keep any torch OFF...");
         calibrate();
     } else {
-        gainF_ = (savedGain >= 0.75f && savedGain <= 1.35f) ? savedGain : 1.0f;
+        gainF_ = (savedGain > 0.2f && savedGain < 5.0f) ? savedGain : 1.0f;
         angle_ = constrain(angleHome_ + fwdSign_ * savedTiltDeg, angleLo_, angleHi_);
         emaF_ = brightness(readAvg(TRK_PIN_LDR_FRONT));
         emaB_ = brightness(readAvg(TRK_PIN_LDR_BACK));
@@ -162,9 +161,10 @@ void LiveTracker::step() {
     if (busy_) return;
     int rawF = readAvg(TRK_PIN_LDR_FRONT);
     int rawB = readAvg(TRK_PIN_LDR_BACK);
-    emaF_ = 0.35f * emaF_ + 0.65f * brightness(rawF);   // responsive smoothing
-    emaB_ = 0.35f * emaB_ + 0.65f * brightness(rawB);
+    emaF_ = 0.6f * emaF_ + 0.4f * brightness(rawF);     // light smoothing
+    emaB_ = 0.6f * emaB_ + 0.4f * brightness(rawB);
 
+    // Compare the sensors AFTER matching their gain under uniform light
     bF_ = emaF_ * gainF_;
     bB_ = emaB_;
     float total = bF_ + bB_;
@@ -176,27 +176,17 @@ void LiveTracker::step() {
         return;
     }
 
-    float absDiff = fabsf(diff_);
-    if (!moving_ && absDiff > TRK_DEADBAND) {
-        moving_    = true;
-        idleTicks_ = 0;
-    } else if (moving_ && absDiff <= TRK_DEADBAND_STOP) {
-        moving_    = false;
-        idleTicks_ = 0;
-    }
+    moving_ = (fabsf(diff_) > TRK_DEADBAND);
 
     if (moving_) {
         float stepDeg = constrain(TRK_GAIN * diff_, -TRK_MAX_STEP, TRK_MAX_STEP);
         float target  = constrain(angle_ + fwdSign_ * direction_ * stepDeg, angleLo_, angleHi_);
-        if (fabsf(target - angle_) >= 0.5f) {
+        // Accumulate fractional steps cleanly; only detach when held at an end-stop
+        if (fabsf(target - angle_) >= 0.01f) {
             moveTo(target);
             idleTicks_ = 0;
-        } else {
-            // Reached end-stop — let servo finish travel (~480 ms) then detach
-            if (++idleTicks_ >= 12) {
-                moving_ = false;
-                detach();
-            }
+        } else if (attached_ && ++idleTicks_ >= 12) {
+            detach();
         }
     } else {
         if (attached_ && ++idleTicks_ >= 12) {

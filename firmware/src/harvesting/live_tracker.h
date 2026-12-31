@@ -28,13 +28,12 @@
 #define TRK_FORWARD_TRAVEL  45.0f   // how far forward of horizontal the panel may tilt
 #define TRK_FWD_SIGN        (+1)    // +1: servo angle rises as the panel tilts forward; -1: falls
 
-// ── Tracking behaviour ───────────────────────────────────────
-#define TRK_DEADBAND        0.065f  // |diff| above this starts tracking (rejects room bias)
-#define TRK_DEADBAND_STOP   0.035f  // |diff| below this stops & settles servo (hysteresis)
-#define TRK_GAIN            18.0f   // responsive degrees per update when lit
-#define TRK_MAX_STEP        5.0f    // max degrees per update
+// ── Tracking behaviour (restored to earlier working calibration) ──
+#define TRK_DEADBAND        0.03f   // |difference| below this = "equal" -> hold still
+#define TRK_GAIN            8.0f    // degrees per update at full difference
+#define TRK_MAX_STEP        3.0f    // max degrees per update
 #define TRK_MIN_TOTAL       300     // combined brightness below this (very dark) -> hold
-#define TRK_UPDATE_MS       40
+#define TRK_UPDATE_MS       50
 #define TRK_BURST_MS        6000    // sleep-mode builds: how long to track after each wake
 
 #if LIVE_TRACKER

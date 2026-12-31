@@ -8,6 +8,21 @@ firmware/include/secrets.h
 cloud/dashboard/config.js
 cloud/telegram_bot/bot_config.json
 cloud/telegram_bot/bot_state.json
+*.pem
+*.key
+
+# Personal documents, presentations, reports & Office lock files
+*.pptx
+*.ppt
+*.docx
+*.doc
+*.pdf
+*.xlsx
+*.xls
+~$*
+
+# Local outdoor test logs, audits & generated chart HTML
+cloud/analysis/data/
 
 # Environment
 .env
